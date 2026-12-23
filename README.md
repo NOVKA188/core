@@ -2,7 +2,7 @@
 
 A cyberpunk pixel art roguelike for the browser. You walk and shoot through a top-down city, and every fight turns into a card battle where both sides roll dice.
 
-**Play:** https://novka188.github.io/core/ (once GitHub Pages is on, see below)
+**Play:** https://novka188.github.io/core/
 
 ## The rules in one minute
 
@@ -26,9 +26,9 @@ There are three heroes, three floors, three bosses, 42 cards, implants, stims, a
 | Map, deck, pause | M, C, Esc | Buttons at the top |
 | Battle | Drag cards, or 1–9, arrows, Enter. E ends the turn, Q overclocks | Drag cards, or tap a card and then a target |
 
-## Put it on GitHub Pages
+## How it is hosted
 
-There is no build step. In the repository, open **Settings → Pages**, choose **Deploy from a branch**, pick the branch that holds these files and the **/ (root)** folder, then save.
+GitHub Pages serves this repository as plain files, with no build step. To set it up again, open **Settings → Pages**, choose **Deploy from a branch**, pick the branch that holds these files and the **/ (root)** folder, then save.
 
 You can also open `index.html` straight from disk.
 
