@@ -6,10 +6,10 @@
    ai: rush = runs at you and pounces, gun = keeps its distance and circles, still = stands its ground
    tough: wear needed to Stagger it   pat: what it shoots, in order   cd: seconds between volleys */
 const FOE_MAP = {
-  skitter:  { ai: 'rush', sp: 82, lg: 230, tough: 6 },
-  bruiser:  { ai: 'rush', sp: 54, lg: 210, tough: 13, cd: 2.2, pat: [['ring', 8, 72], ['fan', 3, 92, .6]] },
-  fusekid:  { ai: 'gun', sp: 50, keep: 92, tough: 8, cd: 1.6, pat: [['lob', 1], ['lob', 2]] },
-  leech:    { ai: 'gun', sp: 46, keep: 84, tough: 10, cd: 1.35, pat: [['aim', 1, 100], ['fan', 3, 88, .5]] },
+  skitter:  { ai: 'rush', sp: 90, lg: 245, tough: 9, cd: 1.9, pat: [['aim', 2, 106], ['fan', 3, 98, .6]] },
+  bruiser:  { ai: 'rush', sp: 54, lg: 210, tough: 18, cd: 1.7, pat: [['ring', 14, 78], ['fan', 5, 98, .9]] },
+  fusekid:  { ai: 'gun', sp: 50, keep: 92, tough: 11, cd: 1.35, pat: [['lob', 2], ['fan', 3, 104, .5], ['lob', 3]] },
+  leech:    { ai: 'gun', sp: 46, keep: 84, tough: 13, cd: 1.2, pat: [['aim', 3, 110], ['fan', 5, 94, .8]] },
   hound:    { ai: 'rush', sp: 88, lg: 250, tough: 12, cd: 2.6, pat: [['fan', 3, 100, .7]] },
   turret:   { ai: 'still', tough: 14, cd: 1.5, pat: [['aim', 4, 118], ['fan', 5, 94, .9]] },
   crane:    { ai: 'gun', sp: 30, keep: 80, tough: 18, cd: 1.8, pat: [['lob', 2], ['fan', 5, 92, 1]] },
@@ -18,26 +18,45 @@ const FOE_MAP = {
   auditor:  { ai: 'gun', sp: 48, keep: 96, tough: 15, cd: 1.7, pat: [['ring', 10, 84], ['fan', 4, 108, .7]] },
   choir:    { ai: 'gun', sp: 28, keep: 84, tough: 20, cd: 2.2, pat: [['spin', 14, 86, .45], ['ring', 12, 76]] },
   golem:    { ai: 'rush', sp: 38, lg: 165, tough: 22, cd: 2, pat: [['ring', 12, 70], ['fan', 5, 88, 1.1]] },
-  marla:    { ai: 'gun', sp: 46, keep: 100, tough: 25, cd: 1.35, pat: [['fan', 6, 112, .8], ['aim', 3, 134], ['ring', 10, 80]] },
+  marla:    { ai: 'gun', sp: 46, keep: 100, tough: 32, cd: 1.1, pat: [['fan', 7, 114, .8], ['aim', 4, 134], ['ring', 14, 82], ['cross', 3, 92]] },
   switchman:{ ai: 'gun', sp: 40, keep: 92, tough: 29, cd: 1.5, pat: [['cross', 4, 96], ['aim', 4, 124], ['ring', 14, 82]] },
   under:    { ai: 'gun', sp: 66, keep: 78, tough: 32, cd: 1.15, pat: [['aim', 3, 126], ['fan', 5, 106, .8], ['ring', 12, 88]] },
-  ampere:   { ai: 'still', tough: 38, cd: 1.6, pat: [['ring', 14, 78], ['spin', 20, 88, .42], ['fan', 7, 106, 1.1], ['aim', 3, 128]] },
+  ampere:   { ai: 'still', tough: 46, cd: 1.3, pat: [['ring', 18, 80], ['spin', 24, 88, .42], ['fan', 8, 106, 1.1], ['aim', 5, 128], ['cross', 4, 90]] },
   kiln:     { ai: 'still', tough: 44, cd: 1.5, pat: [['lob', 3], ['ring', 16, 76], ['lob', 4], ['fan', 7, 102, 1.2]] },
   house:    { ai: 'still', tough: 50, cd: 1.4, pat: [['ring', 16, 84], ['spin', 26, 92, .5], ['aim', 5, 130], ['cross', 5, 98]], k: 'die' },
+  bouncer:  { ai: 'rush', sp: 60, lg: 200, tough: 16, pat: [['ring', 8, 80]] },
+  crook:    { ai: 'rush', sp: 90, lg: 220, tough: 8, k: 'die' },
+  koi:      { ai: 'rush', sp: 94, lg: 250, tough: 9, cd: 2, pat: [['fan', 3, 108, .5], ['aim', 2, 116]] },
+  claw:     { ai: 'rush', sp: 34, lg: 150, tough: 20, cd: 1.6, pat: [['lob', 3], ['ring', 14, 78]] },
+  tout:     { ai: 'gun', sp: 56, keep: 92, tough: 12, cd: 1.35, pat: [['fan', 5, 100, .8], ['aim', 3, 112]], k: 'card' },
+  idol:     { ai: 'gun', sp: 48, keep: 96, tough: 32, cd: 1.1, pat: [['spin', 18, 90, .5], ['fan', 6, 106, .9], ['ring', 16, 82], ['aim', 3, 124]] },
+  dragon:   { ai: 'still', tough: 46, cd: 1.25, pat: [['fan', 8, 104, 1.1], ['lob', 4], ['spin', 24, 86, .4], ['ring', 18, 80]] },
+  lampling: { ai: 'rush', sp: 70, lg: 200, tough: 5 },
+  scalpel:  { ai: 'rush', sp: 92, lg: 240, tough: 12, cd: 2.2, pat: [['aim', 3, 120]] },
+  vat:      { ai: 'rush', sp: 32, lg: 160, tough: 20, cd: 2, pat: [['lob', 2], ['ring', 10, 72]] },
+  runner:   { ai: 'gun', sp: 66, keep: 80, tough: 12, cd: 1.6, pat: [['fan', 3, 108, .5], ['aim', 2, 122]] },
+  surgeon:  { ai: 'gun', sp: 50, keep: 86, tough: 29, cd: 1.35, pat: [['fan', 4, 118, .7], ['aim', 4, 128], ['cross', 4, 92]] },
+  triage:   { ai: 'still', tough: 44, cd: 1.5, pat: [['spin', 22, 90, .45], ['fan', 7, 106, 1.1], ['cross', 5, 96], ['ring', 16, 80]] },
+  clone:    { ai: 'rush', sp: 44, lg: 180, tough: 9 },
+  cherub:   { ai: 'gun', sp: 64, keep: 100, tough: 12, cd: 1.5, pat: [['aim', 3, 124], ['ring', 10, 84]] },
+  lobby:    { ai: 'rush', sp: 60, lg: 200, tough: 22, cd: 2, pat: [['fan', 5, 104, .9], ['ring', 10, 84]] },
+  broker:   { ai: 'gun', sp: 56, keep: 98, tough: 15, cd: 1.5, pat: [['fan', 4, 112, .6], ['aim', 3, 124]], k: 'card' },
+  magpie:   { ai: 'gun', sp: 58, keep: 96, tough: 32, cd: 1.2, pat: [['aim', 5, 132], ['lob', 3], ['fan', 6, 108, .9]] },
 };
 const REUSE = { lift: 1, shop: 1, gun: 1, vend: 1 };              // things that stay usable
 const usedUp = e => !!e.use && !!e.room.used[e.use] && !REUSE[e.use];
-const RANGE = { time: 20, tiers: [6, 10, 14], aim: 78 };                    // points for bronze, silver, gold; auto-aim only helps this close
+const RANGE = { time: 20, tiers: [12, 18, 24], aim: 62, n: 34, gap: .54, life: 1.35 };                    // points for bronze, silver, gold; auto-aim only helps this close
 const near2 = (a, b, r) => Math.hypot(a.x - b.x, a.y - b.y) < r;
 
 Object.assign(World.prototype, {
   initField() {
     Object.assign(this, { shots: [], bombs: [], later: [], drops: [], waves: [], rg: null, cour: null, red: 0, wakeT: -1, hold: false });
     const rr = new RNG(this.run.seed * 17 + this.run.floor * 97);
-    for (const r of this.rooms) { r.plates = []; r.hits = 0; if (r.type === 'vault') this.vaultPlates(r); else { const n = { norm: rr.int(1, 3), elite: 2, easy: this.run.floor > 1 ? 1 : 0, boss: 2 }[r.type] || 0; for (let i = 0; i < n; i++) this.layPlate(r, rr); } }
+    for (const r of this.rooms) { r.plates = []; r.hits = 0; if (r.type === 'vault') this.vaultPlates(r); else { const n = { norm: rr.int(2, 4), elite: 3, easy: 1, boss: 3 }[r.type] || 0; for (let i = 0; i < n; i++) this.layPlate(r, rr); } }
   },
   gun() { return GUNS[this.run.gun] || GUNS.side; },
   sip(d) { return !!(this.run.drinks && this.run.drinks[d]); },
+  heat() { return (FIELD.heat[this.run.stakes] || 1) * (this.run.floor === 3 ? 1.08 : 1); },
   hitDmg() { return Math.max(1, FIELD.hit[this.run.floor] + ({ low: -1, high: 1 }[this.run.stakes] || 0)); },
 
   /* ----- floor shocks: strips of plating that cycle off, humming, live ----- */
@@ -101,28 +120,28 @@ Object.assign(World.prototype, {
   drop(x, y, k, v) { const a = Math.random() * 6.28, s = 30 + Math.random() * 40; this.drops.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s * .7, k, v, t: 0 }); },
   take(d) { const G = this.g; d.got = true; if (d.k === 'chit') { const n = G.chits(d.v, true); this.text(this.p.x, this.p.y - 26, '+' + n, C.yel); } else if (d.k === 'hp') { const n = G.heal(d.v); if (n) this.text(this.p.x, this.p.y - 26, '+' + n, C.grn); } else G.addStim(); },
   grab() { for (const d of this.drops) if (!d.got) this.take(d); this.drops = []; },
-  hurtP(n) { const p = this.p; if (p.safe > 0 || p.dash > 0 || this.busy) return false; p.safe = 1; this.red = .4; this.shakeT = .22; if (this.room) this.room.hits++; this.g.fieldHurt(n, true); this.text(p.x, p.y - 30, '-' + n, C.red3); this.burst(p.x, p.y - 8, [C.red2, C.red3], 8, 80); return true; },
+  hurtP(n) { const p = this.p; if (p.safe > 0 || p.dash > 0 || this.busy) return false; p.safe = .85; this.red = .4; this.shakeT = .22; if (this.room) this.room.hits++; this.g.fieldHurt(n, true); this.text(p.x, p.y - 30, '-' + n, C.red3); this.burst(p.x, p.y - 8, [C.red2, C.red3], 8, 80); return true; },
 
   /* ----- enemies on the floor ----- */
   wake(f) { if (f.st !== 'idle') return; f.st = 'alert'; f.tm = f.big ? .7 : .45; f.fire = .5 + Math.random() * .7; f.sd = Math.random() < .5 ? 1 : -1; SFX.play('alert'); if (this.wakeT < 0) this.wakeT = .55; },
   spot(R) { return [R.cx * T + 8 + Math.sin(this.time * .45 + R.i) * R.w * 6.4, R.cy * T + 8 + Math.sin(this.time * .71 + R.i * 2) * R.h * 5.6]; },
   contact(f, how) { const p = this.p; if (this.busy || (p.safe > 0 && p.dash <= 0)) return; this.busy = true; this.grab(); this.shots = []; this.bombs = []; this.later = []; this.g.startFight(f.room, f, how); },
   updateFoes(dt) {
-    const p = this.p, R = this.locked; if (!R) { for (const f of this.foes) f.moving = false; return; } const L = this.foes.filter(f => f.room === R), age = this.time - this.lockT, shy = this.sip('mint') ? .5 : 1;
+    const p = this.p, R = this.locked; if (!R) { for (const f of this.foes) f.moving = false; return; } const L = this.foes.filter(f => f.room === R), age = this.time - this.lockT, shy = this.sip('mint') ? .5 : 1, heat = this.heat(), k0 = Math.min(1, dt * 9); this.pvx = (this.pvx || 0) + ((p.x - (this.plx ?? p.x)) / dt - (this.pvx || 0)) * k0; this.pvy = (this.pvy || 0) + ((p.y - (this.ply ?? p.y)) / dt - (this.pvy || 0)) * k0; this.plx = p.x; this.ply = p.y;
     if (this.wakeT >= 0 && (this.wakeT -= dt) < 0) { this.wakeT = -1; L.forEach(f => { if (f.st === 'idle') { f.st = 'alert'; f.tm = .3 + Math.random() * .3; f.fire = .6 + Math.random(); f.sd = Math.random() < .5 ? 1 : -1; } }); }
-    if (R.type !== 'boss' && L.every(f => f.st === 'idle') && age > .7 && p.dash <= 0) { const [x, y] = this.spot(R); if (Math.hypot(p.x - x, (p.y - y) * 1.45) < 38 * shy) { this.text(p.x, p.y - 34, 'SPOTTED', C.red3); L.forEach(f => this.wake(f)); this.wakeT = -1; } }
+    if (R.type !== 'boss' && L.every(f => f.st === 'idle') && age > .7 && p.dash <= 0) { const [x, y] = this.spot(R); if (Math.hypot(p.x - x, (p.y - y) * 1.45) < 44 * shy) { this.text(p.x, p.y - 34, 'SPOTTED', C.red3); L.forEach(f => this.wake(f)); this.wakeT = -1; } }
     for (const f of L) {
       const M = FOE_MAP[f.id], d = Math.hypot(p.x - f.x, p.y - f.y) || 1, hw = Math.min(12, sprite(f.id).w / 3), ux = (p.x - f.x) / d, uy = (p.y - f.y) / d; f.tm -= dt; f.moving = false; f.hitT = Math.max(0, (f.hitT || 0) - dt);
       if (d < hw + 9 && Math.abs(p.y - f.y) < 13) { if (p.dash > 0 || f.down) { this.contact(f, f.st === 'idle' || f.down ? 'strike' : 'normal'); if (this.busy) return; } else if (p.safe <= 0) { this.contact(f, f.lunge > 0 ? 'jumped' : 'normal'); return; } }
       if (f.stun > 0) { f.stun -= dt; if (f.stun <= 0) { if (f.down) SFX.play('alert'); f.down = false; f.st = 'chase'; f.tm = .8; f.fire = 1; } continue; }
       if (f.st === 'idle') {
-        const facing = (p.x < f.x) === f.left; if (age > (f.big ? 1.6 : .5) && p.safe <= 0 && (f.big ? d < 120 * shy || age > 4 : d < 34 * shy || (facing && d < 92 * shy && Math.abs(p.y - f.y) < 50))) { this.wake(f); continue; }
+        const facing = (p.x < f.x) === f.left; if (age > (f.big ? 1.6 : .5) && p.safe <= 0 && (f.big ? d < 120 * shy || age > 4 : d < 42 * shy || (facing && d < 112 * shy && Math.abs(p.y - f.y) < 62))) { this.wake(f); continue; }
         if (f.big) { f.left = p.x < f.x; continue; } if (f.tm <= 0) { f.tm = 1 + Math.random() * 1.6; if (Math.random() < .55) { const a = Math.random() * 6.28; f.vx = Math.cos(a) * 22; f.vy = Math.sin(a) * 22; f.left = f.vx < 0; } else f.vx = f.vy = 0; }
         if (f.vx || f.vy) { f.moving = true; if (this.move(f, f.vx * dt, f.vy * dt, 7, 5)) { f.vx *= -1; f.vy *= -1; f.left = f.vx < 0; } } continue;
       }
       f.left = p.x < f.x; if (f.st === 'alert') { if (f.tm <= 0) { f.st = 'chase'; f.tm = 1; } continue; }
       if (M.mend && (f.mt = (f.mt || 3) - dt) <= 0) { f.mt = 3.4; const o = L.filter(q => q !== f && q.w > 0 && !q.broke).sort((a, b) => b.w - a.w)[0]; if (o) { o.w = Math.max(0, o.w - 2.5); this.text(o.x, o.y - sprite(o.id).h - 12, 'MENDED', C.grn); this.beam = { a: f, b: o, t: .4 }; SFX.play('heal'); } }
-      if (M.pat && !(f.lunge > 0) && !(f.wind > 0)) { if (f.chg > 0) { f.chg -= dt; if (f.chg <= 0) { this.volley(f, M.pat[(f.pi = (f.pi || 0) + 1) % M.pat.length], M); f.fire = M.cd * (.85 + Math.random() * .3) * (L.length > 2 ? 1.25 : 1); } if (M.ai !== 'gun') continue; } else if ((f.fire -= dt) <= 0) f.chg = .42; }
+      if (M.pat && !(f.lunge > 0) && !(f.wind > 0)) { if (f.chg > 0) { f.chg -= dt; if (f.chg <= 0) { this.volley(f, M.pat[(f.pi = (f.pi || 0) + 1) % M.pat.length], M); f.fire = M.cd / heat * (.85 + Math.random() * .3) * (L.length > 2 ? 1.25 : 1); } if (M.ai !== 'gun') continue; } else if ((f.fire -= dt) <= 0) f.chg = .42; }
       let mx = 0, my = 0, sp = M.sp || 0; if (M.ai === 'still') continue;
       if (M.ai === 'rush') { const l = f.lunge > 0; if (l) f.lunge -= dt; else { f.wind = Math.max(0, (f.wind || 0) - dt); if (f.wind > 0) { if (f.wind - dt <= 0) { f.lunge = .28; f.ldx = ux; f.ldy = uy; } continue; } if (d < 56 && f.tm <= 0) { f.wind = .4; f.tm = 1.9; } } sp = l ? M.lg : sp; mx = l ? f.ldx : ux; my = l ? f.ldy : uy; }
       else { if ((f.st2 = (f.st2 || 0) - dt) <= 0) { f.st2 = 1.1 + Math.random() * 1.3; f.sd = -f.sd || 1; } const k = d > M.keep + 16 ? 1 : d < M.keep - 24 ? -1 : 0; mx = ux * k - uy * f.sd * .75; my = uy * k + ux * f.sd * .75; const l = Math.hypot(mx, my) || 1; mx /= l; my /= l; if (f.chg > 0) sp *= .3; }
@@ -131,9 +150,11 @@ Object.assign(World.prototype, {
   },
   /* one volley. Every shot leaves from about ankle height so it meets walls and crates where you would expect */
   volley(f, [k, n, sp, x], M) {
-    const p = this.p, c = FOE_GLOW[f.id] || '#ff4254', at = () => Math.atan2(p.y - 6 - (f.y - 8), p.x - f.x), go = (a, v = sp) => { if (this.shots.length < 170) this.shots.push({ x: f.x + Math.cos(a) * 8, y: f.y - 8 + Math.sin(a) * 5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 4.2, c, k: M.k }); }, wait = (t, fn) => this.later.push({ t, f, fn });
+    const p = this.p, c = FOE_GLOW[f.id] || '#ff4254', hot = Math.sqrt(this.heat()); if (sp) sp *= hot;
+    /* lead: aim where you are running to, not where you are */
+    const at = (lead = 0) => { const d = Math.hypot(p.x - f.x, p.y - f.y), q = lead && sp ? Math.min(.9, d / sp) * lead : 0; return Math.atan2(p.y - 6 + (this.pvy || 0) * q - (f.y - 8), p.x + (this.pvx || 0) * q - f.x); }, go = (a, v = sp) => { if (this.shots.length < 170) this.shots.push({ x: f.x + Math.cos(a) * 8, y: f.y - 8 + Math.sin(a) * 5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 4.2, c, k: M.k }); }, wait = (t, fn) => this.later.push({ t, f, fn });
     SFX.play('foeshot'); this.fl.push({ x: f.x, y: f.y - 10, r: 46, c, t: .15, m: .15 });
-    if (k === 'aim') for (let i = 0; i < n; i++) wait(i * .15, () => go(at())); if (k === 'fan') { const a = at(); for (let i = 0; i < n; i++) go(a + (i / (n - 1) - .5) * x); } if (k === 'ring') { const a = at() + (f.pi % 2 ? Math.PI / n : 0); for (let i = 0; i < n; i++) go(a + i / n * 6.283); }
+    if (k === 'aim') for (let i = 0; i < n; i++) wait(i * .15, () => go(at(i % 2 || n === 1 ? FIELD.lead : 0))); if (k === 'fan') { const a = at(f.pi % 4 < 2 ? FIELD.lead * .6 : 0); for (let i = 0; i < n; i++) go(a + (i / (n - 1) - .5) * x); } if (k === 'ring') { const a = at() + (f.pi % 2 ? Math.PI / n : 0); for (let i = 0; i < n; i++) go(a + i / n * 6.283); }
     if (k === 'spin') { const a = at() + .8; for (let i = 0; i < n; i++) wait(i * .085, () => { go(a + i * x); go(a + i * x + Math.PI); }); } if (k === 'cross') { const a = at(); for (let j = 0; j < 3; j++) wait(j * .26, () => { for (let i = 0; i < n; i++) go(a + j * .3 + i / n * 6.283); }); }
     if (k === 'lob') for (let i = 0; i < n; i++) wait(i * .2, () => { const a = Math.random() * 6.28, r = i ? 26 + Math.random() * 26 : 0; this.bombs.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, x0: f.x, y0: f.y - 16, t: 1, m: 1 }); });
   },
@@ -145,24 +166,24 @@ Object.assign(World.prototype, {
     for (const s of this.shots) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; if (Math.hypot(s.x - p.x, s.y - (p.y - 6)) < 6.5 && this.hurtP(this.hitDmg())) s.t = 0; else if (this.solid(s.x, s.y + 6, 1, 1)) { s.t = 0; this.burst(s.x, s.y, [s.c], 2, 30); } } this.shots = this.shots.filter(s => s.t > 0);
     for (const b of this.bombs) { b.t -= dt; if (b.t <= 0) { this.waves.push({ x: b.x, y: b.y, r: 25, t: .3, m: .3 }); this.fl.push({ x: b.x, y: b.y, r: 80, c: '#ff8a3a', t: .35, m: .35 }); this.burst(b.x, b.y - 4, [C.org, C.yel], 12, 90); SFX.play('crate'); if (Math.hypot(p.x - b.x, (p.y - b.y) * 1.25) < 25) this.hurtP(this.hitDmg()); } } this.bombs = this.bombs.filter(b => b.t > 0); for (const w of this.waves) w.t -= dt; this.waves = this.waves.filter(w => w.t > 0);
     if (R && this.hot(R)) for (const q of R.plates) { const st = this.plateState(q); if (st === 2) { if (q.st !== 2) { q.done = []; SFX.play('zap'); } if (this.onPlate(q, p.x, p.y)) this.zapP(R); for (const f of this.foes) if (f.room === R && !q.done.includes(f) && this.onPlate(q, f.x, f.y - 2)) { q.done.push(f); f.stun = Math.max(f.stun || 0, .7); this.wear(f, 2.5); this.text(f.x, f.y - 30, 'ZAP', C.cy3); G.job('shock'); } } q.st = st; }
-    if (R && R.type === 'vault' && this.hot(R)) { R.lt = (R.lt || 0) + dt * (.62 + this.run.floor * .06 + this.padsOn(R) * .16); for (const q of R.pads) if (!q.on && Math.hypot(p.x - q.x, p.y - q.y) < 13) { q.on = true; SFX.play('settle', this.padsOn(R) * 3); this.text(q.x, q.y - 26, this.padsOn(R) + '/3', C.grn3); if (this.padsOn(R) === 3) { G.toast('The case is unlocked', C.grn3); SFX.play('gate'); } } const a0 = Math.atan2(p.y - 4 - (R.cy * T + 8), p.x - (R.cx * T + 8)), d = Math.hypot(p.x - (R.cx * T + 8), p.y - 4 - (R.cy * T + 8)); for (const b of this.lasers(R)) if (d > b.r0 && d < b.r1 && Math.abs(Math.atan2(Math.sin(a0 - b.a), Math.cos(a0 - b.a))) * d < 4.5) this.zapP(R); }
+    if (R && R.type === 'vault' && this.hot(R)) { R.lt = (R.lt || 0) + dt * (.86 + this.run.floor * .07 + this.padsOn(R) * .24); for (const q of R.pads) if (!q.on && Math.hypot(p.x - q.x, p.y - q.y) < 13) { q.on = true; p.safe = Math.max(p.safe, .7); SFX.play('settle', this.padsOn(R) * 3); this.text(q.x, q.y - 26, this.padsOn(R) + '/3', C.grn3); if (this.padsOn(R) === 3) { G.toast('The case is unlocked', C.grn3); SFX.play('gate'); } } const a0 = Math.atan2(p.y - 4 - (R.cy * T + 8), p.x - (R.cx * T + 8)), d = Math.hypot(p.x - (R.cx * T + 8), p.y - 4 - (R.cy * T + 8)); for (const b of this.lasers(R)) if (d > b.r0 && d < b.r1 && Math.abs(Math.atan2(Math.sin(a0 - b.a), Math.cos(a0 - b.a))) * d < 4.5) this.zapP(R); }
     for (const d of this.drops) { d.t += dt; if (d.t < .3) { this.move(d, d.vx * dt, d.vy * dt, 2, 2); continue; } const l = Math.hypot(p.x - d.x, p.y - 4 - d.y) || 1; if (l < 9) { this.take(d); continue; } if (l < 54 || d.t > 3) { d.x += (p.x - d.x) / l * 190 * dt; d.y += (p.y - 4 - d.y) / l * 190 * dt; } } this.drops = this.drops.filter(d => !d.got);
     this.updateRange(dt); this.updateCourier(dt); G.payJob();
   },
 
   /* ----- the laser vault: three seals, and every shock breaks one ----- */
   lasers(r) {
-    const f = this.run.floor, t = r.lt || 0, hw = r.w * 8 - 5, hh = r.h * 8 - 5, L = [], arm = (a, r0, r1) => { const m = Math.min(r1, hw / Math.max(.01, Math.abs(Math.cos(a))), hh / Math.max(.01, Math.abs(Math.sin(a)))); if (m > r0) L.push({ a, r0, r1: m }); };
-    for (let i = 0; i < 3; i++) arm(t + i / 3 * 6.283, 15, f === 3 ? 72 : 118); if (f === 3) for (let i = 0; i < 3; i++) arm(-t * .9 + .5 + i / 3 * 6.283, 60, 122); return L;
+    const two = this.run.floor > 1 || this.padsOn(r) > 0, t = r.lt || 0, hw = r.w * 8 - 5, hh = r.h * 8 - 5, L = [], arm = (a, r0, r1) => { const m = Math.min(r1, hw / Math.max(.01, Math.abs(Math.cos(a))), hh / Math.max(.01, Math.abs(Math.sin(a)))); if (m > r0) L.push({ a, r0, r1: m }); };
+    for (let i = 0; i < 3; i++) arm(t + i / 3 * 6.283, 15, two ? 72 : 118); if (two) for (let i = 0; i < 3; i++) arm(-t * .9 + .5 + i / 3 * 6.283, 60, 122); return L;
   },
   seals(r) { return r.used.seals == null ? 3 : r.used.seals; },
   zapP(r) { if (!this.hurtP(this.hitDmg())) return; if (r.type !== 'vault') return; r.used.seals = Math.max(0, this.seals(r) - 1); this.text(r.cx * T + 8, r.cy * T - 26, r.used.seals ? 'SEAL LOST' : 'SEALS GONE', C.red3); SFX.play('shatter'); },
 
   /* ----- the shooting range: twenty seconds of pop-up targets ----- */
-  startRange(r) { const rr = new RNG(this.g.rng.int(1, 1e9)), S = []; for (let i = 0; i < 16; i++) S.push({ at: 1 + i * 1.14, k: i % 5 === 4 ? 'no' : i % 6 === 3 ? 'gold' : 'std' }); this.rg = { r, t: 0, score: 0, S, list: [], rr }; this.p.safe = 0; SFX.play('gate'); },
+  startRange(r) { const rr = new RNG(this.g.rng.int(1, 1e9)), S = []; for (let i = 0; i < RANGE.n; i++) S.push({ at: 1 + i * RANGE.gap, k: i % 4 === 2 ? 'no' : i % 7 === 5 ? 'gold' : 'std' }); this.rg = { r, t: 0, score: 0, S, list: [], rr }; this.p.safe = 0; SFX.play('gate'); },
   updateRange(dt) {
     const q = this.rg; if (!q) return; q.t += dt; if (this.room !== q.r) { this.rg = null; this.g.toast('You left the range'); return; } const r = q.r, p = this.p;
-    while (q.S.length && q.S[0].at <= q.t) { const s = q.S.shift(); for (let i = 0; i < 40; i++) { const a = q.rr.next() * 6.283, x = r.cx * T + 8 + Math.cos(a) * (r.w * 8 - 26), y = r.cy * T + 12 + Math.sin(a) * (r.h * 8 - 24); if ((i < 30 && Math.hypot(x - p.x, y - p.y) < 56) || this.solid(x, y, 9, 8) || q.list.some(o => o.up && near2(o, { x, y }, 34))) continue; q.list.push({ x, y, k: s.k, t: 0, life: 2.3 - q.t * .05, up: true, vx: s.k === 'gold' ? (q.rr.chance(.5) ? 34 : -34) : 0 }); SFX.play('tick'); break; } }
+    while (q.S.length && q.S[0].at <= q.t) { const s = q.S.shift(); for (let i = 0; i < 40; i++) { const a = q.rr.next() * 6.283, x = r.cx * T + 8 + Math.cos(a) * (r.w * 8 - 26), y = r.cy * T + 12 + Math.sin(a) * (r.h * 8 - 24); if ((i < 30 && Math.hypot(x - p.x, y - p.y) < 66) || this.solid(x, y, 9, 8) || q.list.some(o => o.up && near2(o, { x, y }, 34))) continue; q.list.push({ x, y, k: s.k, t: 0, life: RANGE.life - q.t * .02, up: true, vx: (s.k === 'gold' ? 56 : q.t > 5 && q.rr.chance(.6) ? 36 : 0) * (q.rr.chance(.5) ? 1 : -1) }); SFX.play('tick'); break; } }
     for (const o of q.list) { o.t += dt; if (o.up && o.vx) { if (this.solid(o.x + o.vx * dt, o.y, 9, 6)) o.vx *= -1; else o.x += o.vx * dt; } if (o.up && o.t > o.life) { o.up = false; o.t = 0; } } q.list = q.list.filter(o => o.up || o.t < .25);
     if (q.t >= RANGE.time) { this.rg = null; SFX.play('gate'); this.g.rangeDone(r, q.score); }
   },
@@ -172,13 +193,13 @@ Object.assign(World.prototype, {
   lanes(r) { return r.links.map(i => this.rooms[i]).filter(q => q.clear && !['secret', 'boss', 'vault', 'range'].includes(q.type)); },
   callCourier() {
     const r0 = this.room, run = this.run; if (run.cour === run.floor || this.cour || !r0) return; const D = new Map([[r0, 0]]), q = [r0]; while (q.length) { const a = q.shift(); for (const b of this.lanes(a)) if (!D.has(b)) { D.set(b, D.get(a) + 1); q.push(b); } } D.delete(r0); if (!D.size) return;
-    const r = [...D.keys()].sort((a, b) => D.get(b) - D.get(a))[0]; this.cour = { x: r.cx * T + 8, y: r.cy * T + 8, from: r, to: null, hp: 9, t: 75, wait: 1.5, ph: 0, cd: 0 }; this.g.toast('A courier drone is crossing this floor. Shoot it down!', C.cy3); SFX.play('alert'); this.g.floorTip('cour');
+    const r = [...D.keys()].sort((a, b) => D.get(b) - D.get(a))[0]; this.cour = { x: r.cx * T + 8, y: r.cy * T + 8, from: r, to: null, hp: 13, t: 55, wait: 1.2, ph: 0, cd: 0 }; this.g.toast('A courier drone is crossing this floor. Shoot it down!', C.cy3); SFX.play('alert'); this.g.floorTip('cour');
   },
   updateCourier(dt) {
     const c = this.cour; if (!c) return; const p = this.p; c.t -= dt; c.hitT = Math.max(0, (c.hitT || 0) - dt); c.cd -= dt; if (c.t <= 0) { this.cour = null; this.run.cour = this.run.floor; this.g.toast('The courier got away'); return; } if (this.locked) return;
     const d = Math.hypot(p.x - c.x, p.y - c.y), scared = d < 125; if (scared && !c.saw) { c.saw = true; SFX.play('alert'); this.text(c.x, c.y - 40, '!', C.red3); }
     if (!c.to) { c.wait -= dt * (scared ? 4 : 1); if (c.wait > 0) return; const L = this.lanes(c.from); if (!L.length) { c.wait = 1; return; } const ang = q => { const a = Math.atan2(q.cy - c.from.cy, q.cx - c.from.cx), b = Math.atan2(p.y - c.y, p.x - c.x); return Math.cos(a - b); }; c.to = scared || L.length < 2 ? L.sort((a, b) => ang(a) - ang(b))[0] : this.g.rng.pick(L.filter(q => q !== c.last)); }
-    const tx = c.to.cx * T + 8, ty = c.to.cy * T + 8, l = Math.hypot(tx - c.x, ty - c.y) || 1, sp = scared ? 92 : 46; c.left = tx < c.x - 1; if (scared && c.cd <= 0 && (p.x - c.x) * (tx - c.x) + (p.y - c.y) * (ty - c.y) > 0 && d < 70) { c.cd = 1.6; [c.from, c.to] = [c.to, c.from]; return; }
+    const tx = c.to.cx * T + 8, ty = c.to.cy * T + 8, l = Math.hypot(tx - c.x, ty - c.y) || 1, sp = scared ? 104 : 54; c.left = tx < c.x - 1; if (scared && c.cd <= 0 && (p.x - c.x) * (tx - c.x) + (p.y - c.y) * (ty - c.y) > 0 && d < 70) { c.cd = 1.6; [c.from, c.to] = [c.to, c.from]; return; }
     if (l < 3) { c.last = c.from; c.from = c.to; c.to = null; c.wait = 1.8; } else { c.x += (tx - c.x) / l * sp * dt; c.y += (ty - c.y) / l * sp * dt; }
   },
   hitCourier(n) { const c = this.cour; c.hp -= n; if (!(c.nf > this.time)) { c.hitT = .05; c.nf = this.time + .2; } SFX.play('tick'); if (c.hp > 0) return; this.cour = null; this.run.cour = this.run.floor; this.burst(c.x, c.y - 18, [C.org, C.yel, '#46e6f5'], 26, 130); this.fl.push({ x: c.x, y: c.y - 12, r: 120, c: '#ffb23e', t: .5, m: .5 }); SFX.play('boom'); this.shakeT = .25; for (let i = 0; i < 8; i++) this.drop(c.x, c.y, 'chit', 5); this.g.job('courier'); this.g.courierDown(); },

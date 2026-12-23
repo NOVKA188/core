@@ -1,0 +1,51 @@
+'use strict';
+/* The parts of the city you can climb through. A run has three floors; for each one you choose between two districts.
+   run.floor = how high you are (1-3, sets the danger), run.zone = which district (sets everything you see and meet). */
+const ZONES = {
+  1: { n: 'Gutter Market', at: 1, sub: 'It rains on everyone who still owes', t: 'Flooded alleys, pawn shops and scrap.', col: '#2fd6c4' },
+  2: { n: 'The Kilnworks', at: 2, sub: 'The furnaces run on missed payments', t: 'Foundries that never cool down.', col: '#ff7a2e' },
+  3: { n: 'The Count Room', at: 3, sub: 'Nobody has ever won here', t: 'The casino vaults, where the money sleeps.', col: '#c99a40' },
+  4: { n: 'Lantern Row', at: 1, sub: 'Closing time was cancelled years ago', t: 'Arcades, noodle bars and a festival that never ends.', col: '#ff5fb0' },
+  5: { n: 'Chrome Ward', at: 2, sub: 'Your warranty has been denied', t: 'Clinics where bodies are parts on a shelf.', col: '#7ff0dc' },
+  6: { n: 'Halo Heights', at: 3, sub: 'The air up here has an owner', t: 'Glass terraces above the smog, for people who never look down.', col: '#8fc0ff' },
+};
+const zonesAt = floor => Object.keys(ZONES).map(Number).filter(z => ZONES[z].at === floor);
+/* who lives there: easy = the first room, then the other rooms, the elite and the boss */
+const GROUPS = {
+  1: { easy: [['skitter', 'skitter'], ['fusekid', 'skitter'], ['leech']], norm: [['skitter', 'skitter', 'skitter'], ['bruiser', 'skitter', 'skitter'], ['fusekid', 'fusekid', 'skitter'], ['leech', 'skitter', 'skitter'], ['leech', 'fusekid'], ['bruiser', 'fusekid']], elite: ['marla'], boss: ['ampere'] },
+  2: { easy: [['hound', 'fusekid'], ['turret', 'leech'], ['crane']], norm: [['hound', 'nurse'], ['turret', 'hound'], ['crane', 'nurse'], ['turret', 'nurse'], ['hound', 'hound'], ['crane', 'leech']], elite: ['switchman'], boss: ['kiln'] },
+  3: { easy: [['valet', 'nurse'], ['golem'], ['choir']], norm: [['valet', 'auditor'], ['choir', 'valet'], ['golem', 'nurse'], ['auditor', 'auditor'], ['choir', 'nurse'], ['golem', 'valet']], elite: ['under'], boss: ['house'] },
+  4: { easy: [['koi', 'koi'], ['tout', 'koi'], ['claw']], norm: [['koi', 'koi', 'koi'], ['claw', 'koi', 'koi'], ['tout', 'claw'], ['tout', 'tout', 'koi'], ['leech', 'tout'], ['leech', 'koi', 'koi']], elite: ['idol'], boss: ['dragon'] },
+  5: { easy: [['scalpel', 'leech'], ['vat'], ['runner', 'leech']], norm: [['scalpel', 'nurse'], ['runner', 'scalpel'], ['vat', 'nurse'], ['runner', 'nurse'], ['scalpel', 'scalpel'], ['vat', 'leech']], elite: ['surgeon'], boss: ['triage'] },
+  6: { easy: [['cherub', 'cherub'], ['lobby'], ['broker', 'nurse']], norm: [['lobby', 'cherub'], ['broker', 'cherub'], ['broker', 'broker'], ['lobby', 'broker'], ['valet', 'cherub'], ['auditor', 'broker']], elite: ['magpie'], boss: ['house'] },
+};
+
+Object.assign(ENEMIES, {
+  /* ---------- Lantern Row ---------- */
+  koi: { n: 'Holo Koi', hp: [16, 20], sp: [5, 8], mv: { dart: { n: 'Dart', c: '1d8+3', d: '1d4+3' }, shoal: { n: 'Shoal', c: '1d6+4', d: '1d4+3', bonus: 'pack' } }, ai: e => [(e.t + e.slot) % 2 ? 'dart' : 'shoal'], tip: 'Shoal hits harder for each other Koi alive. They are quick, so clash first.' },
+  claw: { n: 'Claw Cabinet', hp: [39, 45], sp: [1, 3], mv: { drop: { n: 'Claw Drop', c: '2d8+1', d: '2d4+5', fx: [['winc', 'st', 'you', 'slow', 1]] }, shake: { n: 'Shake the Glass', k: 'def', c: '2d6', fx: [['on', 'blk', 8]] } }, ai: e => [e.t % 3 === 1 ? 'shake' : 'drop'], tip: 'Slow and heavy. If the claw beats your card it leaves you Slow.' },
+  tout: { n: 'Neon Tout', hp: [23, 28], sp: [3, 6], mv: { deal: { n: 'Two for One', c: '1d6+4', d: '1d4+2' }, hype: { n: 'Hard Sell', k: 'up', c: '2d6', fx: [['on', 'st', 'allies', 'volt', 1]] } }, ai: e => e.t % 3 === 1 ? ['hype'] : ['deal', 'deal'], tip: 'Hard Sell makes every enemy hit harder for the rest of the battle. Beat it.' },
+  idol: { n: 'Idol-404', elite: 1, hp: [86, 94], sp: [4, 7], fame: 1, mv: { verse: { n: 'Verse', c: '1d8+4', d: '1d6+3' }, chorus: { n: 'Chorus', c: '3d4+2', d: '2d6+3' }, fans: { n: 'Fan Service', k: 'up', c: '2d6', fx: [['on', 'st', 'you', 'jammed', 1], ['on', 'st', 'me', 'haste', 2]] }, encore: { n: 'Encore', c: '2d8+1', d: '2d6+4' } }, ai: e => [['verse', 'fans'], ['verse', 'chorus'], ['encore']][e.t % 3], tip: 'She feeds on applause: each clash she wins gives her Tuned 1. Do not throw weak cards at her.' },
+  dragon: { n: 'The Parade Dragon', boss: 1, hp: [142, 142], sp: [3, 6],
+    mv: { crackers: { n: 'Firecrackers', c: '1d6+4', d: '1d4+3' }, breath: { n: 'Lantern Breath', c: '2d8+2', d: '2d6+2', bonus: 'goons', fx: [['on', 'st', 'you', 'burn', 2]] }, coil: { n: 'Coil', k: 'def', c: '2d6+1', fx: [['on', 'blk', 9]] }, light: { n: 'Light the Lanterns', k: 'up', c: '2d6+1', fx: [['on', 'call', ['lampling', 'lampling']]] } },
+    ai: (e, b) => { const L = b.space() > 0; return e.phase === 1 ? [[L ? 'light' : 'coil', 'crackers'], ['crackers', 'crackers'], ['breath']][e.t % 3] : [['breath', 'crackers'], [L ? 'light' : 'crackers', 'crackers', 'crackers']][e.t % 2]; },
+    ph: [[.5, 'The paper skin burns away. There is a machine underneath.', ['lampling']]], tip: 'Every Lampling alive makes Lantern Breath hit harder. Beat Light the Lanterns in a clash and none come.' },
+  lampling: { n: 'Lampling', goon: 1, hp: [9, 12], sp: [4, 7], mv: { kiss: { n: 'Ember Kiss', c: '1d6+2', d: '1d4', fx: [['on', 'st', 'you', 'burn', 1]] } }, ai: () => ['kiss'], tip: 'A paper lantern with a grudge.' },
+
+  /* ---------- Chrome Ward ---------- */
+  scalpel: { n: 'Scalpel Drone', hp: [36, 41], sp: [5, 8], mv: { cut: { n: 'Incision', c: '2d6+1', d: '1d6+3' }, deep: { n: 'Deep Cut', c: '2d6+2', d: '2d4+3', fx: [['winc', 'st', 'you', 'virus', 3]] } }, ai: e => e.t % 2 ? ['deep'] : ['cut', 'cut'], tip: 'Fast, and it cuts twice. Deep Cut gets infected only if it beats your card.' },
+  vat: { n: 'Vat Walker', hp: [64, 71], sp: [1, 3], mv: { slosh: { n: 'Slosh', c: '2d8+2', d: '2d6+4' }, leak: { n: 'Leak', c: '2d6+1', d: '1d6', fx: [['on', 'st', 'you', 'virus', 4]] }, regrow: { n: 'Regrow', k: 'up', c: '2d6+3', fx: [['on', 'heal', 12]] } }, ai: e => [e.hp < e.max * .6 && e.t % 2 ? 'regrow' : e.t % 3 === 1 ? 'leak' : 'slosh'], tip: 'Grows back what you cut off, unless you win the clash.' },
+  runner: { n: 'Organ Runner', hp: [39, 45], sp: [4, 7], mv: { harvest: { n: 'Harvest', c: '2d6+2', d: '1d8+4', fx: [['winc', 'heal', 7]] }, chill: { n: 'Cold Pack', c: '1d8+4', d: '1d6+2', fx: [['on', 'st', 'you', 'slow', 1]] } }, ai: e => [e.t % 2 ? 'chill' : 'harvest'], tip: 'Heals only when Harvest beats your card.' },
+  surgeon: { n: 'Dr. Sutura', elite: 1, hp: [126, 135], sp: [3, 6], mv: { numb: { n: 'Local Anaesthetic', k: 'up', c: '2d6+2', fx: [['on', 'st', 'you', 'slow', 1], ['on', 'st', 'you', 'palmed', 1]] }, incise: { n: 'Four Hands', c: '2d6+1', d: '2d4+2' }, take: { n: 'Transplant', c: '2d8+2', d: '2d6+3', fx: [['winc', 'eat'], ['winc', 'heal', 10]] } }, ai: e => [['numb', 'incise'], ['take'], ['incise', 'incise']][e.t % 3], tip: 'If Transplant beats your card, that card is Exhausted and she heals. Give it one you do not need.' },
+  triage: { n: 'Mother Triage', boss: 1, hp: [148, 148], sp: [2, 5], guarded: 1,
+    mv: { knives: { n: 'Scalpel Choir', c: '1d8+3', d: '1d6' }, defib: { n: 'Defibrillate', c: '2d10+2', d: '3d6', fx: [['on', 'st', 'you', 'slow', 1]] }, blood: { n: 'Transfusion', k: 'up', c: '2d6+3', fx: [['on', 'healper', 7]] }, admit: { n: 'Admit Patient', k: 'up', c: '2d8+1', fx: [['on', 'call', ['clone']]] }, dose: { n: 'Overdose', c: '2d8+1', d: '2d4+1', fx: [['on', 'st', 'you', 'virus', 4]] } },
+    ai: (e, b) => { const n = b.goons().length; return e.phase === 1 ? [[n < 2 ? 'admit' : 'blood', 'knives'], ['defib'], ['knives', 'knives', n ? 'blood' : 'knives']][e.t % 3] : [['dose', 'knives'], [n < 2 ? 'admit' : 'blood', 'defib'], ['knives', 'dose']][e.t % 3]; },
+    ph: [[.5, 'The lamps turn red. The whole ward gets out of bed.', ['clone', 'clone']]], tip: 'While a Patient is standing she takes 40% less damage. Deal with them first.' },
+  clone: { n: 'Patient', goon: 1, hp: [17, 21], sp: [2, 5], mv: { grab: { n: 'Grab', c: '1d8+3', d: '1d6+2' }, moan: { n: 'Code Blue', k: 'up', c: '1d6+3', fx: [['on', 'st', 'you', 'jammed', 1]] } }, ai: e => [(e.t + e.slot) % 3 === 2 ? 'moan' : 'grab'], tip: 'Discharged early. Protects Mother Triage while it stands.' },
+
+  /* ---------- Halo Heights ---------- */
+  cherub: { n: 'Cherub Cam', hp: [42, 47], sp: [5, 8], mv: { flash: { n: 'Flash', c: '2d6+1', d: '1d6+2', fx: [['on', 'st', 'you', 'breach', 1]] }, report: { n: 'Report', k: 'up', c: '2d6+2', fx: [['on', 'st', 'allies', 'tuned', 1]] }, zap: { n: 'Halo Ray', c: '2d8+1', d: '2d6+2' } }, ai: e => [['flash', 'report', 'zap'][(e.t + e.slot) % 3]], tip: 'It is only a camera. It is what the camera tells the others.' },
+  lobby: { n: 'Lobby Samurai', hp: [74, 81], sp: [3, 6], mv: { sweep: { n: 'Arc Sweep', c: '2d8+3', d: '2d6+5' }, stance: { n: 'House Stance', k: 'def', c: '2d6+3', fx: [['on', 'blk', 10], ['on', 'st', 'me', 'tuned', 1]] }, thrust: { n: 'Two-Step Thrust', c: '2d6+2', d: '1d8+2' } }, ai: e => [['stance'], ['sweep'], ['thrust', 'thrust']][e.t % 3], tip: 'Every House Stance you let him finish sharpens the rest of the fight.' },
+  broker: { n: 'Blackout Broker', hp: [56, 62], sp: [4, 7], mv: { short: { n: 'Short Sell', c: '2d6+3', d: '1d8+3', fx: [['on', 'st', 'you', 'breach', 1]] }, dump: { n: 'Dump Stock', c: '2d8+2', d: '2d6+4' }, hedge: { n: 'Take a Fee', c: '2d6+4', d: '1d6+3', fx: [['on', 'rake', 2, 4]] } }, ai: e => [['short', 'dump', 'hedge'][(e.t + e.slot) % 3]], tip: 'Takes a Fee: your SYNC goes, and becomes their Block.' },
+  magpie: { n: 'Magpie Gunship', elite: 1, hp: [148, 158], sp: [4, 7], load: 'rocket', mv: { strafe: { n: 'Strafe', c: '2d6+1', d: '1d8+2' }, paint: { n: 'Paint Target', k: 'up', c: '2d8+1', fx: [['on', 'flag', 'loadedgun']] }, rocket: { n: 'Hellfire', d: '3d6+8', tags: ['locked'] }, wash: { n: 'Rotor Wash', c: '1d12+4', d: '2d4+2', fx: [['on', 'st', 'you', 'slow', 1]] } }, ai: e => { if (e.t % 2 === 0) return ['paint', 'strafe']; const ok = e.flag === 'loadedgun'; e.flag = null; return ok ? ['rocket', 'strafe'] : ['strafe', 'wash']; }, tip: 'Beat Paint Target in a clash and the rocket never comes.' },
+});

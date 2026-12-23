@@ -27,7 +27,7 @@ function planFloor(rng) {
 class World {
   constructor(game) {
     this.g = game; const run = this.run = game.run, rng = this.rng = new RNG(run.seed * 31 + run.floor * 7919);
-    this.th = THEME[run.floor]; this.W = GW * CW; this.H = GH * CH; this.t = new Uint8Array(this.W * this.H);
+    this.z = run.zone; this.th = THEME[run.zone]; this.W = GW * CW; this.H = GH * CH; this.t = new Uint8Array(this.W * this.H);
     this.rooms = planFloor(rng); this.ents = []; this.gates = []; this.foes = []; this.bolts = []; this.parts = []; this.time = 0; this.shakeT = 0;
     const saved = run.rooms || (run.rooms = {});
     const sz = { start: [13, 11], easy: [17, 13], norm: [19, 13], elite: [19, 15], boss: [21, 15], shop: [13, 11], event: [11, 9], chest: [9, 9], rest: [11, 9], secret: [7, 7], vault: [17, 13], range: [17, 11] };
@@ -79,7 +79,7 @@ class World {
       }
     }
     if (r.fight && !r.clear) {
-      const G = GROUPS[this.run.floor], rr = new RNG(this.run.seed + r.i * 991 + this.run.floor * 13); let g;
+      const G = GROUPS[this.z], rr = new RNG(this.run.seed + r.i * 991 + this.run.floor * 13); let g;
       if (r.type === 'elite' || r.type === 'boss') g = [rr.pick(G[r.type])]; else if (r.type === 'easy') g = rr.pick(G.easy); else { const list = new RNG(this.run.seed + this.run.floor).shuffle(G.norm.slice()), idx = this.rooms.filter(q => q.type === 'norm').indexOf(r); g = list[idx % list.length]; }
       r.group = g; g.forEach((idn, i) => { let x = C0[0], y = C0[1]; if (g.length > 1 || r.type === 'norm') for (let q = 0; q < 40; q++) { const tx = r.cx + rng.int(-3, 3), ty = r.cy + rng.int(-2, 2); if (this.tile(tx, ty) === 1) { x = tx * T + 8; y = ty * T + 12; if (!this.foes.some(f => f.room === r && Math.hypot(f.x - x, f.y - y) < 30)) break; } } this.foes.push({ id: idn, room: r, x, y, hx: x, hy: y, left: rng.chance(.5), st: 'idle', tm: rng.next() * 2, vx: 0, vy: 0, ph: rng.next() * 4, big: ENEMIES[idn].boss || ENEMIES[idn].elite }); });
     }
@@ -93,7 +93,7 @@ class World {
   isFace(x, y) { return this.tile(x, y) === 2 && this.tile(x, y + 1) === 1; }
   /* choose signs, pipes, posters and litter from the tile position, so a floor always looks the same */
   fittings() {
-    const f = this.run.floor, S = HD * T; this.fits = []; this.lamps = []; let last = -9, ly = -1, n = 0, m = 0;
+    const f = this.z, S = HD * T; this.fits = []; this.lamps = []; let last = -9, ly = -1, n = 0, m = 0;
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) {
       const h = hash2(x + 7, y + 3), t = this.tile(x, y); if (y !== ly) { last = -9; ly = y; }
       if (this.isFace(x, y)) {
@@ -107,7 +107,7 @@ class World {
   /* paint one room-sized piece of the map the first time it is seen */
   chunk(cx, cy) {
     const key = cx + ',' + cy; if (this.chunks[key] !== undefined) return this.chunks[key]; if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return this.chunks[key] = null;
-    const S = HD * T, W = CW * S, H = CH * S, x0 = cx * CW, y0 = cy * CH, f = this.run.floor, r = this.rooms.find(q => q.gx === cx && q.gy === cy); let any = false; for (let y = 0; y < CH && !any; y++) for (let x = 0; x < CW; x++) if (this.tile(x0 + x, y0 + y)) { any = true; break; } if (!any) return this.chunks[key] = null;
+    const S = HD * T, W = CW * S, H = CH * S, x0 = cx * CW, y0 = cy * CH, f = this.z, r = this.rooms.find(q => q.gx === cx && q.gy === cy); let any = false; for (let y = 0; y < CH && !any; y++) for (let x = 0; x < CW; x++) if (this.tile(x0 + x, y0 + y)) { any = true; break; } if (!any) return this.chunks[key] = null;
     const cv = newCanvas(W, H), g = cv.getContext('2d'), im = g.createImageData(W, H), D8 = im.data;
     const put = (X, Y, R, t) => { t += BAY[(Y & 3) * 4 + (X & 3)] * .5; const c = R[t < 0 ? 0 : t > 5 ? 5 : t | 0], i = (Y * W + X) * 4; D8[i] = c[0]; D8[i + 1] = c[1]; D8[i + 2] = c[2]; D8[i + 3] = 255; };
     for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
@@ -122,11 +122,11 @@ class World {
         }
         continue;
       }
-      const face = this.isFace(wx, wy), half = !face && this.isFace(wx, wy + 1), nb = (a, b) => { const q = this.tile(wx + a, wy + b); return q === 2 ? 0 : q === 1 ? 2 : 1; }, L = nb(-1, 0), Rr = nb(1, 0), U = nb(0, -1), Dn = nb(0, 1), R3 = [0, G1.roof, G1.roof2, G1.roof3][f], lfF = this.isFace(wx - 1, wy), rtF = this.isFace(wx + 1, wy);
+      const face = this.isFace(wx, wy), half = !face && this.isFace(wx, wy + 1), nb = (a, b) => { const q = this.tile(wx + a, wy + b); return q === 2 ? 0 : q === 1 ? 2 : 1; }, L = nb(-1, 0), Rr = nb(1, 0), U = nb(0, -1), Dn = nb(0, 1), R3 = roofRamp(f), lfF = this.isFace(wx - 1, wy), rtF = this.isFace(wx + 1, wy);
       for (let ly = 0; ly < S; ly++) for (let lx = 0; lx < S; lx++) {
         if (face || (half && ly >= 16)) { const fy = face ? ly + 16 : ly - 16; let [R, v] = facePx(f, WX + lx, WY + ly, WX + lx, fy); if (L && lx < 2) v -= 1; if (Rr && lx > 29) v -= 1.2; put(PX + lx, PY + ly, R, v); continue; }
-        let [R, v] = roofPx(f, WX + lx, WY + ly); const lip = k => k === 2 ? 5.4 : 4.5, bot = half ? 15 - ly : 99; if (bot < 2) v = bot ? 4.5 : 5.4; else if (bot === 2) v = .4; if (L && lx < 2) v = lx ? .5 : lip(L); if (Rr && lx > 29) v = lx === 31 ? lip(Rr) : .5; if (U && ly < 2) v = ly ? .5 : lip(U); if (Dn && ly > 29) v = ly === 31 ? lip(Dn) - 1 : .5;
-        if (lfF && lx === 0 && !half) v = 4.5; if (rtF && lx === 31 && !half) v = 4.5; put(PX + lx, PY + ly, R3, v);
+        let [R, v] = roofPx(f, WX + lx, WY + ly); const lip = k => k === 2 ? 5.4 : 4.5, bot = half ? 15 - ly : 99, v0 = v; if (bot < 2) v = bot ? 4.5 : 5.4; else if (bot === 2) v = .4; if (L && lx < 2) v = lx ? .5 : lip(L); if (Rr && lx > 29) v = lx === 31 ? lip(Rr) : .5; if (U && ly < 2) v = ly ? .5 : lip(U); if (Dn && ly > 29) v = ly === 31 ? lip(Dn) - 1 : .5;
+        if (lfF && lx === 0 && !half) v = 4.5; if (rtF && lx === 31 && !half) v = 4.5; put(PX + lx, PY + ly, v === v0 ? R : R3, v);
       }
     }
     g.putImageData(im, 0, 0); for (const q of this.fits) { const X = q.X - x0 * S, Y = q.Y - y0 * S; if (X < -40 || Y < -56 || X > W || Y > H) continue; g.globalAlpha = q.fl && q.k !== 'grate' ? .85 : 1; g.drawImage(fit(q.k).r, X - 1, Y - 1); } g.globalAlpha = 1; return this.chunks[key] = cv;
@@ -175,7 +175,7 @@ class World {
 
   /* ----- draw ----- */
   draw(g, VW, VH, touch) {
-    const p = this.p, th = this.th, f = this.run.floor, sh = this.shakeT > 0 && this.g.opt.shake ? 2 : 0, sn = v => Math.round(v * HD) / HD, cx = sn(clamp(this.cam.x, VW / 2 - 40, this.W * T - VW / 2 + 40) - VW / 2 + (Math.random() - .5) * sh * 2), cy = sn(clamp(this.cam.y, VH / 2 - 40, this.H * T - VH / 2 + 40) - VH / 2 + (Math.random() - .5) * sh * 2);
+    const p = this.p, th = this.th, f = this.z, sh = this.shakeT > 0 && this.g.opt.shake ? 2 : 0, sn = v => Math.round(v * HD) / HD, cx = sn(clamp(this.cam.x, VW / 2 - 40, this.W * T - VW / 2 + 40) - VW / 2 + (Math.random() - .5) * sh * 2), cy = sn(clamp(this.cam.y, VH / 2 - 40, this.H * T - VH / 2 + 40) - VH / 2 + (Math.random() - .5) * sh * 2);
     this.ox = cx; this.oy = cy; const t = this.time, fr = Math.floor(t * 6), L = this.lt, vis = e => e.x > cx - 60 && e.x < cx + VW + 60 && e.y > cy - 20 && e.y < cy + VH + 80; if ((this.pb = (this.pb || 0) + 1) % 8 === 0) this.prebake();
     // the city below, then the floor
     g.fillStyle = th.void; g.fillRect(0, 0, VW, VH); const vd = voidTex(f), px = sn(-((cx * .5) % 512)), py = sn(-((cy * .5) % 512)); for (let y = py; y < VH; y += 512) for (let x = px; x < VW; x += 512) g.drawImage(vd, x, y); if (px > 0) g.drawImage(vd, px - 512, py); if (py > 0) g.drawImage(vd, px, py - 512);
@@ -225,7 +225,7 @@ class World {
   /* hidden doors look like wall with a hairline crack */
   drawGate(P, g, q, t) {
     if (!q.crack || q.open) return; if (!q.cv) {
-      const S = HD * T, f = this.run.floor, w = q.w * HD, h = q.hor ? q.h * HD : 48, c = q.cv = newCanvas(w, h), k = c.getContext('2d'), im = k.createImageData(w, h), X0 = q.x * HD, Y0 = q.y * HD - (q.hor ? 0 : 16);
+      const S = HD * T, f = this.z, w = q.w * HD, h = q.hor ? q.h * HD : 48, c = q.cv = newCanvas(w, h), k = c.getContext('2d'), im = k.createImageData(w, h), X0 = q.x * HD, Y0 = q.y * HD - (q.hor ? 0 : 16);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let [R, v] = q.hor ? roofPx(f, X0 + x, Y0 + y) : facePx(f, X0 + x, Y0 + y, X0 + x, y); if (q.hor) { if (x === 0 || x === w - 1) v = 5; else if (x === 1 || x === w - 2) v = .5; } else if (y < 2) v = 4.4; const m = q.hor ? w / 2 + Math.sin(y / 5) * 3 + (hash2(y >> 1, 3) - .5) * 5 : w / 2 + Math.sin(y / 5) * 4 + (hash2(y >> 1, 3) - .5) * 5; const d = Math.abs(x - m), e = q.hor ? Math.min(y, h - y) > 12 : y > 5; if (e && d < 1.2) v = 0; else if (e && d < 2.4) v += 1.1; v += BAY[(y & 3) * 4 + (x & 3)] * .5; const u = R[clamp(Math.floor(v), 0, 5)], i = (y * w + x) * 4; im.data[i] = u[0]; im.data[i + 1] = u[1]; im.data[i + 2] = u[2]; im.data[i + 3] = 255; } k.putImageData(im, 0, 0);
     }
     g.drawImage(q.cv, q.x, q.y - (q.hor ? 0 : 8), q.cv.width / HD, q.cv.height / HD); if (Math.floor(t * 1.3) % 3 === 0 && t % 1 < .25) { g.globalAlpha = .22; P.r(q.x, q.y, q.w, q.h, this.th.neon2); g.globalAlpha = 1; }
@@ -234,8 +234,9 @@ class World {
     for (const q of this.gates) { if (q.crack || !this.closed(q)) continue; for (let i = 0; i < 4; i++) { const w = Math.sin(t * 30 + i * 2) * .5, f = .7 + hash2(Math.floor(t * 20), i) * .3; if (q.hor) { const x = q.x + 3 + i * 3; g.globalAlpha = .28 * f; P.r(x - 1.5 + w, q.y + 2, 4, q.h - 6, '#a80f24'); g.globalAlpha = f; P.r(x + w, q.y + 2, 1, q.h - 6, '#ff3b52'); P.r(x + w, q.y + 2, .5, q.h - 6, '#ffc2c9'); } else { const y = q.y - 2 + i * 4; g.globalAlpha = .28 * f; P.r(q.x + 6, y - 1.5 + w, q.w - 12, 4, '#a80f24'); g.globalAlpha = f; P.r(q.x + 6, y + w, q.w - 12, 1, '#ff3b52'); P.r(q.x + 6, y + w, q.w - 12, .5, '#ffc2c9'); } } g.globalAlpha = 1; }
   }
   weather(g, VW, VH, cx, cy, t) {
-    const P = new Pen(g), f = this.run.floor, th = this.th, md = (v, m) => ((v % m) + m) % m; drawFog(g, VW, VH, cx, cy, t, th.fog, th.fogA);
-    if (f === 1) { for (let i = 0; i < 90; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW * 1.3 - cx * (1 + a * .2) - t * 60, VW + 10), y = md(b * VH + t * (300 + a * 160) - cy, VH + 12) - 8, l = 5 + a * 5; g.globalAlpha = .1 + a * .2; P.r(x, y, .5, l, '#a8cfe0').r(x - .5, y + l, .5, 2, '#a8cfe0'); } for (let i = 0; i < 26; i++) { const k = Math.floor(t * 3 + i / 26 * 3), u = (t * 3 + i / 26 * 3) % 1, wx = Math.floor((hash2(i, k) * VW + cx)), wy = Math.floor(hash2(i + 50, k) * VH + cy); if (this.tile(Math.floor(wx / T), Math.floor(wy / T)) !== 1) continue; g.globalAlpha = .4 * (1 - u); const r = 1 + u * 2.5; P.r(wx - cx - r, wy - cy, r * .7, .5, '#9ecbe0').r(wx - cx + r * .4, wy - cy, r * .7, .5, '#9ecbe0'); if (u < .3) P.r(wx - cx, wy - cy - 2, .5, 1.5, '#cfe9f5'); } }
+    const P = new Pen(g), f = this.z, th = this.th, md = (v, m) => ((v % m) + m) % m; drawFog(g, VW, VH, cx, cy, t, th.fog, th.fogA);
+    if (ZONE_ART[f]) ZONE_ART[f].air(P, g, VW, VH, cx, cy, t, 1);
+    else if (f === 1) { for (let i = 0; i < 90; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW * 1.3 - cx * (1 + a * .2) - t * 60, VW + 10), y = md(b * VH + t * (300 + a * 160) - cy, VH + 12) - 8, l = 5 + a * 5; g.globalAlpha = .1 + a * .2; P.r(x, y, .5, l, '#a8cfe0').r(x - .5, y + l, .5, 2, '#a8cfe0'); } for (let i = 0; i < 26; i++) { const k = Math.floor(t * 3 + i / 26 * 3), u = (t * 3 + i / 26 * 3) % 1, wx = Math.floor((hash2(i, k) * VW + cx)), wy = Math.floor(hash2(i + 50, k) * VH + cy); if (this.tile(Math.floor(wx / T), Math.floor(wy / T)) !== 1) continue; g.globalAlpha = .4 * (1 - u); const r = 1 + u * 2.5; P.r(wx - cx - r, wy - cy, r * .7, .5, '#9ecbe0').r(wx - cx + r * .4, wy - cy, r * .7, .5, '#9ecbe0'); if (u < .3) P.r(wx - cx, wy - cy - 2, .5, 1.5, '#cfe9f5'); } }
     else if (f === 2) for (let i = 0; i < 46; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW - cx * .9 + Math.sin(t * 2 + i) * 7, VW), y = md(b * VH - t * (14 + a * 30) - cy * .9, VH), h = Math.sin(t * 6 + i * 3); g.globalAlpha = .35 + h * .3; P.r(x, y, a > .8 ? 1.5 : 1, a > .8 ? 1.5 : 1, a > .5 ? '#ff7a22' : '#ffb43c'); }
     else for (let i = 0; i < 40; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW - cx * .9 + t * 5, VW), y = md(b * VH + t * (5 + a * 9) - cy * .9, VH); g.globalAlpha = .12 + .22 * Math.max(0, Math.sin(t * 2 + i * 2)); P.r(x, y, 1, 1, i % 4 ? '#8d86a6' : '#d9a441'); } g.globalAlpha = 1;
   }

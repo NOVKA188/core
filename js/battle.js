@@ -7,19 +7,29 @@ class Battle {
     this.run = run; this.rng = opt.rng; this._io = opt.io || (async () => {}); this.turn = 0; this.over = null; this.busy = false;
     this.p = { hp: run.hp, max: run.max, block: 0, st: {}, energy: 0, sync: 0, inst: {}, spd: 0 };
     this.stakes = STAKES[run.stakes || 'std'];
-    this.foes = opt.group.map((id, i) => {
-      const d = ENEMIES[id], max = Math.round(this.rng.int(d.hp[0], d.hp[1]) * this.stakes.hp), q = (opt.prep || [])[i] || {};   // q: what the shootout on the floor did to it
-      return { id, d, uid: i, slot: i, hp: max - Math.round(max * (q.cut || 0)), max, block: 0, st: q.fx ? { [q.fx[0]]: q.fx[1] } : {}, t: 0, intents: [], phase: 1, flag: null, spd: 0, knock: 0 };
-    });
+    this.foes = []; opt.group.forEach((id, i) => this.addFoe(id, (opt.prep || [])[i]));   // prep: what the shootout on the floor did to it
     this.start = opt.start || 'normal'; this.foeClash = opt.foeClash || 0;
     this.draw = this.rng.shuffle(run.deck.map((c, i) => ({ ...c, src: i }))); this.hand = []; this.discard = []; this.exhaust = [];
     this.played = []; this.lastPlayed = []; this.clashesTurn = 0; this.winsTurn = 0; this.stats = { clash: 0, win: 0, dealt: 0 };
-    this.table = null; this.tableNext = null;
+    this.table = null; this.house = null; this.bag = [];
+  }
+  addFoe(id, q = {}) {
+    const d = ENEMIES[id], i = this.foes.length, max = Math.round(this.rng.int(d.hp[0], d.hp[1]) * this.stakes.hp), e = { id, d, uid: i, slot: i, hp: max - Math.round(max * (q.cut || 0)), max, block: 0, st: q.fx ? { [q.fx[0]]: q.fx[1] } : {}, t: 0, intents: [], phase: 1, flag: null, spd: 0, knock: 0 };
+    this.foes.push(e); return e;
   }
   has(r) { return this.run.relics.includes(r); }
   sip(d) { return !!(this.run.drinks && this.run.drinks[d]); }
   io(t, d) { return this._io(t, d || {}, this); }
   alive() { return this.foes.filter(f => f.hp > 0); }
+  /* the fight is over once everyone who started it is down; whoever they called in runs for it */
+  won() { return !this.foes.some(f => f.hp > 0 && !f.called); }
+  /* ----- reinforcements: a boss calls enemies in, up to three standing at once. They cannot act on the turn they arrive. ----- */
+  space() { return 3 - this.alive().length; }
+  goons(id) { return this.alive().filter(f => f.called && (!id || f.id === id)); }
+  async summon(ids, by) {
+    let n = 0; for (const id of ids) { if (this.space() < 1 || this.won()) break; const e = this.addFoe(id); e.called = 1; e.spd = this.rng.int(...this.spdRange(e)); n++; await this.io('summon', { foe: e, by, first: n === 1 }); }
+    return n;
+  }
   /* ----- speed: rolled for everyone each turn. You can only attack an enemy directly while you are faster. ----- */
   spdRange(t) { const r = t === this.p ? (HEROES[this.run.hero] || HEROES.tavi).sp : t.d.sp, x = t === this.p ? (this.has('heels') ? 1 : 0) + (this.sip('cola') ? 1 : 0) : 0; return [r[0] + x, r[1] + x]; }
   spd(t) { const m = (t.st.haste ? RULE.spd : 0) - (t.st.slow ? RULE.spd : 0); return t === this.p ? Math.max(1, t.spd + m) : Math.max(0, (t.d.echo ? this.spd(this.p) : t.spd) + m - t.knock); }
@@ -29,13 +39,20 @@ class Battle {
   async begin() {
     if (this.has('capacitor')) this.p.sync = 2; const aim = (this.has('primer') ? 3 : 0) + (this.sip('fizz') ? 2 : 0); if (aim) this.p.st.aim = aim; this.p.block = (this.has('plating') ? 8 : 0) + (this.sip('broth') ? 8 : 0);
     if (this.has('antenna')) this.foes.forEach(f => f.st.jammed = (f.st.jammed || 0) + 1);
-    if (this.foes.some(f => f.d.table)) { this.table = 'open'; this.tableNext = 'dbl'; }
     if (this.has('saya')) this.p.st.iai = 2; if (this.has('queen')) this.p.inst.hive = 1; if (this.has('zero')) this.foes.forEach(f => f.st.virus = (f.st.virus || 0) + 3);
     if (this.start === 'strike') this.p.st.haste = 1; if (this.start === 'jumped') this.p.st.slow = 1;
     await this.io('begin');
     if (this.start === 'strike') { const n = [0, 6, 9, 12][this.run.floor] || 6; await this.io('banner', { t: 'FIRST STRIKE', col: 'win' }); await this.hurt(this.foes[0], n, { raw: true }); }
     if (this.start === 'jumped') await this.io('banner', { t: 'JUMPED', col: 'lose' });
     await this.startTurn();
+  }
+  /* ----- the Dealer's own dice: two of them hit the felt every turn and set the rule for it.
+     They are loaded: the rules come out of a bag, so each one turns up. ----- */
+  dealer() { return this.foes.find(f => f.d.table && f.hp > 0); }
+  async throwHouse() {
+    const e = this.dealer(), R = this.rng; if (!this.bag.length) this.bag = R.shuffle(e.d.table[Math.min(e.phase, e.d.table.length) - 1].slice()); const rule = this.bag.pop();
+    let a = 1, b = 1; if (rule === 'dbl') a = b = 6; if (rule === 'yo') [a, b] = R.shuffle([5, 6]); if (rule === 'seven') { a = R.int(1, 6); b = 7 - a; } if (rule === 'point') { if (R.chance(.3)) a = b = R.int(2, 5); else do { a = R.int(1, 6); b = R.int(1, 6); } while (a === b || a + b === 7 || a + b < 4 || a + b > 10); }
+    this.table = rule; this.house = { a, b, sum: a + b, hard: rule === 'point' && a === b, hit: false }; await this.io('house', { foe: e, ...this.house, rule });
   }
   rollIntents() {
     for (const e of this.foes) {
@@ -51,9 +68,8 @@ class Battle {
   async startTurn() {
     if (this.over) return; this.turn++; this.clashesTurn = 0; this.winsTurn = 0; this.ocUsed = false; this.freeRe = this.has('shaved'); this.played = []; this.rang = false;
     if (this.turn > 1 && !this.p.inst.bunker) this.p.block = 0;
-    if (this.table) { if (this.turn > 1) { this.table = this.tableNext; const o = ['open', 'dbl', 'low']; this.tableNext = o[(o.indexOf(this.table) + 1) % 3]; } if (this.foes.some(f => f.d.table && f.phase === 2)) { this.table = this.tableNext = null; } }
     this.p.energy = 3 + (this.has('aux') ? 1 : 0) + (this.turn === 1 && this.has('battery') ? 1 : 0);
-    this.rollIntents(); this.rollSpeed(); await this.io('turn');
+    this.table = this.house = null; this.rollIntents(); this.rollSpeed(); await this.io('turn'); if (this.dealer()) await this.throwHouse();
     if (this.p.inst.moonless) await this.addStatus(this.p, 'iai', 1);
     let n = 5 + (this.has('lens') ? 1 : 0) + (this.turn === 1 ? (this.has('cache') ? 2 : 0) + (this.start === 'strike' ? 1 : 0) - (this.start === 'jumped' ? 1 : 0) : 0);
     await this.drawCards(n);
@@ -77,24 +93,27 @@ class Battle {
     const d = cardDef(card), st = this.p.st; let mod = (st.wired ? RULE.mod : 0) - (st.jammed ? RULE.mod : 0) + (st.tuned || 0);
     if (this.has('coil') && this.clashesTurn === 0) mod += RULE.coil;
     if (d.bl) mod += (st.iai || 0) * d.bl; if (this.warm(card)) mod += 1;
-    if (this.run.curse && this.stats.clash === 0) mod -= 1;
-    const aim = st.aim || 0, cor = st.corrupt || 0; return { d: D(d.cl), mod, aim, cor, re1: this.has('knuckles'), low: this.has('rail') ? 4 : 0, band: this.p.inst.deadeye ? 2 : 0, o: { mod, down: cor > 0, adv: aim > 0 } };
+    if (this.run.curse && this.stats.clash === 0) mod -= 1; if (this.table === 'yo') mod += RULE.table;
+    let q = D(d.cl); if (st.palmed && q.n > 1) q = { n: q.n - 1, s: q.s, k: q.k };
+    const aim = st.aim || 0, cor = st.corrupt || 0; return { d: q, mod, aim, cor, re1: this.has('knuckles'), low: this.has('rail') ? 4 : 0, band: this.p.inst.deadeye ? 2 : 0, o: { mod, down: cor > 0, adv: aim > 0 } };
   }
   /* cards already played this turn, not counting this one */
   combo(card) { return this.played.filter(c => c !== card).length; }
   warm(card) { return this.has('wraps') && cardDef(card).ty === 'atk' && this.played.some(c => c !== card && cardDef(c).ty === 'atk'); }
-  foeBonus(e, mv) { let x = 0; if (mv.bonus === 'pack') x = this.alive().filter(f => f.id === e.id && f !== e).length; if (mv.bonus === 'spark') x = 4 * (e.st.spark || 0); if (mv.bonus === 'interest') x = e.st.interest || 0; return x; }
+  foeBonus(e, mv) { let x = 0; if (mv.bonus === 'pack') x = this.alive().filter(f => f.id === e.id && f !== e).length; if (mv.bonus === 'goons') x = 2 * this.goons().length; if (mv.bonus === 'spark') x = 4 * (e.st.spark || 0); if (mv.bonus === 'interest') x = e.st.interest || 0; return x; }
   eClash(e, it, card) {
     const st = e.st, mv = it.mv; let d = D(mv.c || '0'), mod = (st.wired ? RULE.mod : 0) - (st.jammed ? RULE.mod : 0) + (st.tuned || 0) + this.stakes.cl + this.foeClash + (this.has('aux') ? 1 : 0);
-    if (mv.bonus === 'interest') mod += st.interest || 0;
+    if (mv.bonus === 'interest') mod += st.interest || 0; if (this.table === 'seven') mod += RULE.table;
     if (mv.tags && mv.tags.includes('mirror') && card) { const q = D(cardDef(card).cl); d = { n: q.n, s: q.s, k: q.k + 1 }; }
     if (it.left) d = { n: it.left, s: d.s, k: d.k };
-    const aim = st.aim || 0, cor = st.corrupt || 0; return { d, mod, aim, cor, o: { mod, down: cor > 0, adv: aim > 0 } };
+    const aim = st.aim || 0, cor = st.corrupt || 0; return { d, mod, aim, cor, floor: st.rigged ? cor ? sizeDown(d.s) >> 1 : d.s >> 1 : 0, o: { mod, down: cor > 0, adv: aim > 0 } };
   }
   /* what is left of a hit after n of its clash dice broke */
   cut(n, mine) { return Math.max(RULE.cutMin, 1 - (mine && this.has('temper') ? .1 : RULE.cut) * n); }
   foeCut(it) { return it.left ? this.cut(lives(it.mv.c) - it.left) : 1; }
-  war(a, b, it) { return clashWar(a, b, { na: lives(a.d), nb: lives(b.d), inv: this.inverted(it), tie: this.has('tie') }); }
+  /* who ties go to: 1 you, -1 the enemy, 0 nobody (roll again) */
+  ties(e) { const me = this.has('tie'), it = !!(e && e.d.ties && e.phase >= e.d.ties); return me === it ? 0 : me ? 1 : -1; }
+  war(a, b, it, e) { return clashWar(a, b, { na: lives(a.d), nb: lives(b.d), inv: this.inverted(it), tie: this.ties(e) }); }
   eDmgExtra(e, mv) { return this.foeBonus(e, mv) + (e.st.volt || 0) - (e.st.brownout ? 3 : 0); }
   inverted(it) { return (it.mv.tags || []).includes('low') !== (this.table === 'low'); }
   tagged(it, t) { return (it.mv.tags || []).includes(t); }
@@ -105,12 +124,13 @@ class Battle {
     return { q: { n, s: q.s, k: q.k }, x };
   }
   blkExtra(d) { return (this.has('marrow') ? 1 : 0) + (d.per === 'allvirus' ? this.alive().reduce((n, e) => n + (e.st.virus || 0), 0) : 0); }
-  dmgMul(e) { return (e === this.p ? (this.p.st.breach ? 1.5 : 1) : (e.st.breach || (e.d.quota && e.phase === 2) ? 1.5 : 1)) * (this.table === 'dbl' ? 2 : 1); }
+  guarded(e) { return e !== this.p && !!e.d.guarded && this.goons().length > 0; }
+  dmgMul(e) { return (e === this.p ? (this.p.st.breach ? 1.5 : 1) : (e.st.breach || (e.d.quota && e.phase === 2) ? 1.5 : 1) * (this.guarded(e) ? RULE.guard : 1)) * (this.table === 'dbl' ? 2 : 1); }
   /* exact numbers for the hover preview */
   preview(card, e, it) {
     const d = cardDef(card), out = {}, m = e ? this.dmgMul(e) : 1, R = (q, x, mm) => [Math.floor(dMin(q, x) * mm), Math.floor(dMax(q, x) * mm)];
     if (it) {
-      const a = this.pClash(card), b = this.eClash(e, it, card), w = this.war(a, b, it), avg = (v, all, mine) => { const t = v.reduce((x, y) => x + y, 0); return t ? v.reduce((x, y, i) => x + y * this.cut(all - i, mine), 0) / t : 1; }, full = it.left ? lives(it.mv.c) : lives(b.d);
+      const a = this.pClash(card), b = this.eClash(e, it, card), w = this.war(a, b, it, e), avg = (v, all, mine) => { const t = v.reduce((x, y) => x + y, 0); return t ? v.reduce((x, y, i) => x + y * this.cut(all - i, mine), 0) / t : 1; }, full = it.left ? lives(it.mv.c) : lives(b.d);
       Object.assign(out, { win: w.win, lose: w.lose, na: lives(a.d), nb: lives(b.d), keep: avg(w.keep, lives(a.d), true), takeKeep: avg(w.hurt, full), clean: w.keep[lives(a.d)] }); out.hidden = this.tagged(it, 'hidden'); out.a = a; out.b = b;
       if (it.mv.d) out.take = R(it.mv.d, this.eDmgExtra(e, it.mv), this.dmgMul(this.p));
     } else if (e && d.ty === 'atk') out.slow = !(d.all ? this.alive().some(t => this.canOpen(t)) : this.canOpen(e));
@@ -135,27 +155,30 @@ class Battle {
     await this.io('play', { card, foe: e, intent: it });
     if (it) eaten = await this.clash(card, e, it); else await this.resolveCard(card, e, { open: true });
     if (d.bl && this.p.st.iai) this.p.st.iai = 0;                                                       // the blade is out
+    if (it && this.house && this.house.hit && !this.house.paid) await this.payPoint();
     if (it && e.hp > 0 && !this.over) await this.bleed(e);
     if (!d.pow) { if (d.ex || eaten) { this.exhaust.push(card); await this.io('exhaust', { card }); } else this.discard.push(card); }
     await this.checkEnd(); this.busy = false; await this.io('idle');
     return true;
   }
+  /* you rolled the Point: the Dealer has to pay */
+  async payPoint() { const h = this.house, e = this.dealer(); h.paid = true; if (!e || this.over) return; this.p.sync = Math.min(6, this.p.sync + 2); await this.hurt(e, RULE.point * (h.hard ? 2 : 1), { by: 'point' }); }
   needsFoe(card) { const d = cardDef(card); return (d.ty === 'atk' && !d.all) || (d.ty === 'prog' && (d.fx || []).some(f => f[2] === 'foe' || f[1] === 'mult')); }
 
   async clash(card, e, it) {
     const d = cardDef(card), P = this.p.st, F = e.st, inv = this.inverted(it), a = this.pClash(card), b = this.eClash(e, it, card), NA = lives(a.d), NB = it.left ? lives(it.mv.c) : lives(b.d); let na = NA, nb = lives(b.d), r = 0, ties = 0, asked = false, A, B, res;
     this.stats.clash++; await this.io('clashStart', { card, foe: e, intent: it, na, nb, a, b, inv });
-    const roll = (c, n) => rollDice(this.rng, sideDice(c, n), sideOpt(c, n, r)), judge = () => { const q = A.total === B.total ? 'tie' : (A.total > B.total) !== inv ? 'win' : 'lose'; return q === 'tie' && (this.has('tie') || ties > 30) ? (this.has('tie') ? 'win' : 'lose') : q; }, info = o => ({ card, foe: e, intent: it, A, B, res, inv, na, nb, NA, NB, r, ...o });
+    const roll = (c, n) => rollDice(this.rng, sideDice(c, n), sideOpt(c, n, r)), TT = this.ties(e), judge = () => { const q = A.total === B.total ? 'tie' : (A.total > B.total) !== inv ? 'win' : 'lose'; return q === 'tie' && (TT || ties > 30) ? (TT > 0 ? 'win' : 'lose') : q; }, point = async () => { const h = this.house; if (this.table === 'point' && !h.hit && A.total === h.sum) { h.hit = true; await this.io('point', { sum: h.sum, hard: h.hard }); } }, info = o => ({ card, foe: e, intent: it, A, B, res, inv, na, nb, NA, NB, r, ...o });
     while (na && nb) {
-      A = roll(a, na); B = roll(b, nb); res = judge(); await this.io('clashRoll', info());
+      A = roll(a, na); B = roll(b, nb); res = judge(); await this.io('clashRoll', info()); await point();
       if (res === 'lose' && na === 1 && !asked && (this.freeRe || this.p.sync >= 2)) {                     // last die: one chance to save it
-        asked = true; const free = this.freeRe, yes = await this.io('askReroll', info({ free, odds: this.rerollOdds(a, b, na, nb, r, B.total, inv) }));
-        if (yes) { if (free) this.freeRe = false; else this.p.sync -= 2; A = roll(a, na); res = judge(); await this.io('clashRoll', info({ re: true })); }
+        asked = true; const free = this.freeRe, yes = await this.io('askReroll', info({ free, odds: this.rerollOdds(a, b, na, nb, r, B.total, inv, TT) }));
+        if (yes) { if (free) this.freeRe = false; else this.p.sync -= 2; A = roll(a, na); res = judge(); await this.io('clashRoll', info({ re: true })); await point(); }
       }
       r++; for (const st of [P, F]) for (const k of ['corrupt', 'aim']) if (st[k]) st[k]--;
       if (res === 'tie') { ties++; continue; } ties = 0; if (res === 'win') nb--; else na--; await this.io('clashBreak', info({ who: res === 'win' ? 'e' : 'p' }));
     }
-    this.clashesTurn++; const drop = () => { const i = e.intents.indexOf(it); if (i >= 0) e.intents.splice(i, 1); };
+    this.clashesTurn++; if (P.palmed) P.palmed--; const drop = () => { const i = e.intents.indexOf(it); if (i >= 0) e.intents.splice(i, 1); };
     if (na) {
       drop(); this.winsTurn++; this.stats.win++; const crit = A.max && !inv, mul = this.cut(NA - na, true); this.p.sync = Math.min(6, this.p.sync + 1); e.knock += RULE.knock;
       if (e.d.grudge) F.tuned = (F.tuned || 0) + 1; if (it.mv.bonus === 'interest') F.interest = 0;
@@ -167,7 +190,7 @@ class Battle {
       return false;
     }
     await this.io('clashEnd', { res: 'lose', foe: e, intent: it, card, broke: NB - nb, mul: this.cut(NB - nb) });
-    if (this.has('skin')) await this.gainBlock(5);
+    if (this.has('skin')) await this.gainBlock(5); if (e.d.fame) await this.addStatus(e, 'tuned', 1);
     if (d.ty === 'def') { const q = rollDice(this.rng, d.p, { mod: this.blkExtra(d) }); await this.io('powRoll', { r: q, kind: 'blk', who: 'p', half: true, card }); await this.gainBlock(Math.floor(q.total / 2)); }
     let eaten = false;
     if (this.tagged(it, 'stack')) { it.left = nb - 1; if (it.left < 1) drop(); await this.io('note', { t: it.left < 1 ? 'CALLED' : it.left + ' DICE LEFT', foe: e }); }
@@ -176,9 +199,9 @@ class Battle {
     return eaten;
   }
   /* chance to win the whole clash if this last-die roll is taken again */
-  rerollOdds(a, b, na, nb, r, foe, inv) {
-    const q = clashOdds(distOf(sideDice(a, na), sideOpt(a, na, r)), new Map([[foe, 1]]), inv), T = this.has('tie'), on = (x, y) => y < 1 ? 1 : clashWar(a, b, { na: x, nb: y, r: r + 1, inv, tie: T }).win;
-    return (q.win + (T ? q.tie : 0)) * on(na, nb - 1) + (T ? 0 : q.tie * on(na, nb));
+  rerollOdds(a, b, na, nb, r, foe, inv, T) {
+    const q = clashOdds(distOf(sideDice(a, na), sideOpt(a, na, r)), new Map([[foe, 1]]), inv), on = (x, y) => y < 1 ? 1 : clashWar(a, b, { na: x, nb: y, r: r + 1, inv, tie: T }).win;
+    return (q.win + (T > 0 ? q.tie : 0)) * on(na, nb - 1) + (T ? 0 : q.tie * on(na, nb));
   }
 
   async resolveCard(card, e, { open, win, crit, mul = 1 }) {
@@ -219,12 +242,15 @@ class Battle {
      o: card, or by (what else did it), or dot; crit, hits (damage dice), pierce */
   async strike(list, o = {}) {
     const L = []; for (const [e, n] of list) { if (e.hp <= 0) continue; let hp = n; if (!o.pierce) { const b = Math.min(e.block, n); e.block -= b; hp = n - b; } e.hp = Math.max(0, e.hp - hp); this.stats.dealt += hp; L.push({ who: e, n: hp, blocked: n - hp, dead: e.hp <= 0 }); }
-    if (!L.length) return; await this.io('strike', { list: L, last: !this.alive().length, ...o });
+    if (!L.length) return; await this.io('strike', { list: L, last: this.won(), ...o });
     for (const { who: e } of L) {
-      if (e.hp <= 0) { e.intents = []; await this.io('die', { who: e, last: !this.alive().length }); if (this.has('zero') && e.st.virus) { const t = this.alive(); if (t.length) await this.addStatus(this.rng.pick(t), 'virus', e.st.virus, true); } }
-      else if (e.d.p2 && e.phase === 1 && e.hp <= e.max / 2) { e.phase = 2; e.t = 0; await this.io('phase', { foe: e, t: e.d.p2 }); }
+      if (e.hp <= 0) { e.intents = []; await this.io('die', { who: e, last: this.won() && !e.called }); if (this.has('zero') && e.st.virus) { const t = this.alive(); if (t.length) await this.addStatus(this.rng.pick(t), 'virus', e.st.virus, true); } }
+      else {
+        const P = e.d.ph || (e.d.p2 ? [[.5, e.d.p2]] : []); let q = null; while (e.phase <= P.length && e.hp <= e.max * P[e.phase - 1][0]) { q = P[e.phase - 1]; e.phase++; }
+        if (q) { e.t = 0; this.bag = []; await this.io('phase', { foe: e, t: q[1] }); if (q[2] && !this.won()) await this.summon(q[2], e); }
+      }
     }
-    if (!this.alive().length) await this.checkEnd();
+    if (this.won()) await this.checkEnd();
   }
   hurt(e, n, o = {}) { return this.strike([[e, n]], o); }
   async hurtPlayer(n, o = {}) {
@@ -232,7 +258,7 @@ class Battle {
     this.p.hp = Math.max(0, this.p.hp - hp); await this.io('strike', { list: [{ who: this.p, n: hp, blocked: n - hp, dead: this.p.hp <= 0 }], dot: o.dot, foe: o.foe, intent: o.intent, hits: o.hits });
     if (this.p.hp <= 0) await this.checkEnd();
   }
-  async checkEnd() { if (this.over) return; if (this.p.hp <= 0) { this.over = 'lose'; await this.io('end', { r: 'lose' }); } else if (!this.alive().length) { this.over = 'win'; await this.io('end', { r: 'win' }); } }
+  async checkEnd() { if (this.over) return; if (this.p.hp <= 0) { this.over = 'lose'; await this.io('end', { r: 'lose' }); } else if (this.won()) { this.over = 'win'; const g = this.goons(); g.forEach(e => { e.intents = []; e.fled = true; }); if (g.length) await this.io('flee', { list: g }); await this.io('end', { r: 'win' }); } }
 
   /* ----- enemy side ----- */
   async foeAct(e, it, beatCard, mul = 1) {
@@ -249,6 +275,11 @@ class Battle {
       else if (op === 'blk') { e.block += a; await this.io('block', { who: e, n: a }); }
       else if (op === 'heal') { e.hp = Math.min(e.max, e.hp + a); await this.io('heal', { who: e, n: a }); }
       else if (op === 'healally') { const t = this.alive().sort((p, q) => p.hp / p.max - q.hp / q.max)[0]; if (t) { t.hp = Math.min(t.max, t.hp + a); await this.io('heal', { who: t, n: a }); } }
+      else if (op === 'call') { if (!await this.summon(a, e)) { e.block += 8; await this.io('block', { who: e, n: 8 }); } }
+      else if (op === 'cover') { const t = this.foes.find(q => q.hp > 0 && !q.called) || e; t.block += a; await this.io('block', { who: t, n: a }); }
+      else if (op === 'healper') { const n = a * this.goons().length; if (n) { e.hp = Math.min(e.max, e.hp + n); await this.io('heal', { who: e, n }); } }
+      else if (op === 'rake') { const n = Math.min(a, this.p.sync); this.p.sync -= n; if (n) { e.block += b * n; await this.io('note', { t: '-' + n + ' SYNC', who: 'p', col: 'lose' }); await this.io('block', { who: e, n: b * n }); } }
+      else if (op === 'junk') { for (let i = 0; i < b; i++) this.draw.splice(this.rng.int(0, this.draw.length), 0, { id: a }); await this.io('junk', { id: a, n: b, foe: e }); }
       else if (op === 'flag') e.flag = a; else if (op === 'eat') { eaten = true; await this.io('note', { t: 'CARD TAKEN', who: 'p', col: 'lose' }); }
     }
     return eaten;
@@ -263,7 +294,7 @@ class Battle {
     for (const e of this.foes) if (e.d.quota && e.hp > 0 && this.winsTurn < 1) { await this.io('note', { t: 'QUOTA MISSED', foe: e, col: 'lose' }); await this.addStatus(e, 'tuned', 1); }
     this.foes.forEach(e => e.block = 0);
     for (const e of [...this.foes].sort((x, y) => this.spd(y) - this.spd(x))) { for (const it of e.intents.slice()) { if (e.hp <= 0 || this.over) break; const i = e.intents.indexOf(it); if (i >= 0) e.intents.splice(i, 1); await this.foeAct(e, it, false, this.foeCut(it)); if (e.hp > 0 && !this.over) await this.bleed(e); } if (this.over) { this.busy = false; return; } }
-    for (const e of this.alive()) { this.tick(e, ['jammed', 'wired', 'brownout', 'breach', 'haste', 'slow']); await this.dot(e); if (this.over) { this.busy = false; return; } }
+    for (const e of this.alive()) { this.tick(e, ['jammed', 'wired', 'brownout', 'breach', 'haste', 'slow', 'rigged']); await this.dot(e); if (this.over) { this.busy = false; return; } }
     await this.dot(this.p); this.tick(this.p, ['breach']); if (this.over) { this.busy = false; return; }
     this.lastPlayed = this.played; this.phase = 'you';
     await this.startTurn(); this.busy = false; await this.io('idle');

@@ -56,24 +56,24 @@ function clashOdds(a, b, inverted) {
   return { win, tie, lose };
 }
 /* ----- full clashes -----
-   One side: {d, mod, aim, cor, re1, low, band}. n = its dice still whole, r = rolls already made this clash.
+   One side: {d, mod, aim, cor, re1, low (last die), floor (every die), band}. n = its dice still whole, r = rolls already made this clash.
    Each roll the loser's rightmost die breaks; ties break nothing. The clash ends when one side has no dice. */
 const lives = d => Math.max(1, D(d).n);
 /* the dice a side throws with n left. Both the real rolls and the shown odds use this, so a buff for broken dice belongs here: lives(d) - n have broken so far */
 const sideDice = (c, n) => { const d = D(c.d); return { n: d.n ? n : 0, s: d.s, k: d.k }; };
-const sideOpt = (c, n, r) => ({ mod: c.mod || 0, adv: (c.aim || 0) > r, down: (c.cor || 0) > r, re1: c.re1, low: n === 1 ? c.low || 0 : 0, critBand: n === 1 ? c.band || 0 : 0 });
+const sideOpt = (c, n, r) => ({ mod: c.mod || 0, adv: (c.aim || 0) > r, down: (c.cor || 0) > r, re1: c.re1, low: Math.max(c.floor || 0, n === 1 ? c.low || 0 : 0), critBand: n === 1 ? c.band || 0 : 0 });
 const _ro = new Map();
 function rollOdds(a, na, b, nb, r, inv) {
-  const x = sideDice(a, na), y = sideDice(b, nb), o = sideOpt(a, na, r), q = sideOpt(b, nb, r), k = [x.n, x.s, x.k + o.mod, +o.adv, +o.down, +!!o.re1, o.low, y.n, y.s, y.k + q.mod, +q.adv, +q.down, +!!inv].join();
+  const x = sideDice(a, na), y = sideDice(b, nb), o = sideOpt(a, na, r), q = sideOpt(b, nb, r), k = [x.n, x.s, x.k + o.mod, +o.adv, +o.down, +!!o.re1, o.low, y.n, y.s, y.k + q.mod, +q.adv, +q.down, q.low, +!!inv].join();
   let v = _ro.get(k); if (!v) { if (_ro.size > 20000) _ro.clear(); _ro.set(k, v = clashOdds(distOf(x, o), distOf(y, q), inv)); } return v;
 }
-/* exact result of a whole clash. o: {na, nb, inv, tie (ties break the enemy's die), r}
+/* exact result of a whole clash. o: {na, nb, inv, tie (1: ties break the enemy's die, -1: yours), r}
    -> {win, lose, keep, hurt}: keep[i] / hurt[i] = chance to win / lose with i of the winner's dice left */
 function clashWar(a, b, o) {
   const R = Math.max(a.aim || 0, a.cor || 0, b.aim || 0, b.cor || 0), memo = {}, NA = o.na, NB = o.nb;
   const f = (na, nb, r) => {
     r = Math.min(r, R); const k = na * 10000 + nb * 100 + r; if (memo[k]) return memo[k];
-    let { win, tie, lose } = rollOdds(a, na, b, nb, r, o.inv); if (o.tie) { win += tie; tie = 0; } const out = { keep: Array(NA + 1).fill(0), hurt: Array(NB + 1).fill(0) };
+    let { win, tie, lose } = rollOdds(a, na, b, nb, r, o.inv); if (o.tie > 0) { win += tie; tie = 0; } else if (o.tie < 0) { lose += tie; tie = 0; } const out = { keep: Array(NA + 1).fill(0), hurt: Array(NB + 1).fill(0) };
     const add = (q, p) => { q.keep.forEach((v, i) => out.keep[i] += v * p); q.hurt.forEach((v, i) => out.hurt[i] += v * p); };
     if (tie > 1 - 1e-9) { out.hurt[nb] = 1; return memo[k] = out; } const z = r >= R ? 1 / (1 - tie) : 1;
     if (nb === 1) out.keep[na] += win * z; else add(f(na, nb - 1, r + 1), win * z); if (na === 1) out.hurt[nb] += lose * z; else add(f(na - 1, nb, r + 1), lose * z); if (z === 1 && tie) add(f(na, nb, r + 1), tie); return memo[k] = out;

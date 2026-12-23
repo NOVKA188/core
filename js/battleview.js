@@ -8,7 +8,7 @@ function diceChip(kind, str, range, cls = '') { const ic = kind === 'clash' ? ic
 /* one card as HTML; live = battle, to show current modifiers */
 function cardHTML(card, live) {
   const d = cardDef(card), R = ['Starter', 'Common', 'Uncommon', 'Rare'][d.ra]; let cl = '', pw = '';
-  if (d.cl) { const a = live ? live.pClash(card) : { d: D(d.cl), o: {} }, q = a.o.down ? { ...a.d, s: sizeDown(a.d.s) } : a.d, m = a.o.mod || 0; cl = diceChip('clash', dStr(q, m), dMin(q, m) + '–' + dMax(q, m), m > 0 || a.o.adv ? 'good' : m < 0 || a.o.down ? 'bad' : ''); }
+  if (d.cl) { const a = live ? live.pClash(card) : { d: D(d.cl), o: {} }, q = a.o.down ? { ...a.d, s: sizeDown(a.d.s) } : a.d, m = a.o.mod || 0; cl = diceChip('clash', dStr(q, m), dMin(q, m) + '–' + dMax(q, m), m > 0 || a.o.adv ? 'good' : m < 0 || a.o.down || q.n < D(d.cl).n ? 'bad' : ''); }
   if (d.p) { if (d.ty === 'atk') { const a = live ? live.pDmgExtra(card, null, false) : { q: D(d.p), x: 0 }; const x = a.x; pw = diceChip('dmg', dStr(a.q, x), dMin(a.q, x) + '–' + dMax(a.q, x), x > 0 ? 'good' : x < 0 ? 'bad' : ''); } else pw = diceChip('blk', d.p, dMin(d.p) + '–' + dMax(d.p)); }
   return `<div class="card ${d.ty} r${d.ra}${card.up ? ' up' : ''}"><span class="cost">${d.c}</span><span class="nm${cardName(card).length > 13 ? ' sm' : ''}">${cardName(card)}</span><img class="art" alt="" src="${artURL(d.art, d.ty)}">${cl}${pw}<p>${cardText(card)}</p><span class="ty">${{ atk: 'Attack', def: 'Defence', prog: 'Program' }[d.ty]}<s>${R}</s></span></div>`;
 }
@@ -22,6 +22,15 @@ function keywordsFor(card) {
   return h;
 }
 
+/* a casino die, flat on: v pips, s wide, turned by rot; hot = the colour it glows once it has landed */
+function pipDie(g, x, y, s, v, rot = 0, hot = null) {
+  const k = s / 9; g.save(); g.translate(x, y); if (rot) g.rotate(rot); const r = (a, b, w, h, c) => { g.fillStyle = c; g.fillRect(a * k, b * k, w * k, h * k); };
+  if (hot) { r(-5.4, -4.4, 10.8, 8.8, hot); r(-4.4, -5.4, 8.8, 10.8, hot); } r(-5, -4, 10, 8, '#07060b'); r(-4, -5, 8, 10, '#07060b'); r(-4.4, -4, 8.8, 8, '#c4142c'); r(-4, -4.4, 8, 8.8, '#c4142c'); r(-4, -4.4, 8, .9, '#ff5a6e'); r(-4.4, -4, .9, 8, '#e8354c'); r(-4, 3.6, 8, .8, '#7a0a1c');
+  for (const [i, j] of PIPS[v]) { r(-3 + i * 2.2, -3 + j * 2.2, 1.7, 1.7, '#fff4e8'); } g.restore();
+}
+const _pip = {};
+function pipURL(v) { if (_pip[v]) return _pip[v]; const c = newCanvas(24, 24), g = c.getContext('2d'); pipDie(g, 12, 12, 18, v); return _pip[v] = c.toDataURL(); }
+
 class BattleView {
   constructor(game, root) { this.g = game; this.root = root; this.live = false; }
   open(b, floor) {
@@ -33,55 +42,69 @@ class BattleView {
       <button id="end" class="btn big">End turn</button><div id="hand"></div><div id="bstims"></div><div id="inc"></div><div id="tipbar"></div>`;
     $('#end').onclick = () => this.endTurn(); $('#oc').onclick = () => this.overclock(); $('#orb').onclick = () => {};
     $('#drawp').onclick = () => this.g.ui.deck(b.draw.slice().sort((x, y) => x.id < y.id ? -1 : 1), 'Draw pile (sorted)'); $('#discp').onclick = () => this.g.ui.deck(b.discard, 'Discard pile');
-    $('#foes').innerHTML = b.foes.map(e => `<div class="foe" data-u="${e.uid}"><div class="intents"></div><button class="body" aria-label="${ENEMIES[e.id].n}"></button><div class="plate"></div></div>`).join('');
-    b.foes.forEach(e => { const n = $(`.foe[data-u="${e.uid}"] .body`); n.onclick = () => this.tapFoe(e); n.onpointerenter = ev => { if (ev.pointerType === 'mouse' && !this.arm) this.tipFoe(e, n); }; n.onpointerleave = () => this.g.ui.tip(null); });
+    b.foes.forEach(e => this.addFoe(e));
     this.root.onpointerdown = ev => { if (this.g.cine) return; if (this.b.busy) this.skip = true; else if (this.arm && ev.target === this.root) this.selfOrCancel(); };
     this.layout(); this.fxReset(); this.home(); this.sync(true);
   }
+  /* the buttons, plate and intents of one enemy */
+  addFoe(e) { const w = el(`<div class="foe" data-u="${e.uid}"><div class="intents"></div><button class="body" aria-label="${ENEMIES[e.id].n}"></button><div class="plate"></div></div>`), n = $('.body', w); $('#foes').appendChild(w); n.onclick = () => this.tapFoe(e); n.onpointerenter = ev => { if (ev.pointerType === 'mouse' && !this.arm) this.tipFoe(e, n); }; n.onpointerleave = () => this.g.ui.tip(null); }
   mk(e) { return { e, x: 0, hx: 0, oy: 0, fl: 0, sq: 1, sx: 1, a: 1, dead: false, face: e !== 'p', act: null, rx: 0, rv: 0, ln: 0, lv: 0, q: 0, qv: 0, up: 0, vy: 0, hurt: 0 }; }
   close() { this.live = false; this.g.cv.style.transform = this.ct = ''; this.root.hidden = true; this.root.innerHTML = ''; this.g.ui.tip(null); }
 
   layout() {
     const VW = this.VW = this.g.vw, VH = this.VH = this.g.vh, por = this.por = VH > VW * 1.05; this.gy = Math.round(VH * (por ? .47 : .585)); this.bg = paintBackdrop(this.floor, VW, VH, this.gy);
-    this.h.hx = Math.round(VW * (por ? .17 : .18)); const n = this.f.length, a = por ? .33 : .36, w = .985 - a; this.f.forEach((f, i) => { f.hx = Math.round(VW * (a + w * (i + .5) / n)); f.colw = VW * w / n; }); this.root.classList.toggle('narrow', VW * w / n * this.g.px < 112 * this.g.u);
+    this.h.hx = Math.round(VW * (por ? .17 : .18)); this.spread();
     if (this.b && !this.b.busy) this.home(); this.place();
   }
-  home() { this.h.x = this.h.hx; this.f.forEach(f => f.x = f.hx); }
+  /* where the enemies stand. Whoever was called in lines up in front of whoever called them, and a boss keeps the wider spot. */
+  spread() {
+    const VW = this.VW, a = this.por ? .33 : .36, w = .985 - a, up = this.f.filter(f => !f.dead), L = up.some(f => f.e.called) ? [...up.filter(f => f.e.called), ...up.filter(f => !f.e.called)] : this.f, W = L.map(f => L === this.f ? 1 : Math.max(sprite(f.e.id).w, 44) + 14), T = W.reduce((x, y) => x + y, 0); let x = a, min = 1;
+    L.forEach((f, i) => { const q = w * W[i] / T; f.hx = Math.round(VW * (x + q / 2)); f.colw = VW * q; x += q; min = Math.min(min, q); }); this.root.classList.toggle('narrow', VW * min * this.g.px < 112 * this.g.u);
+  }
+  home() { this.h.x = this.h.hx; this.f.forEach(f => { if (!f.dead) f.x = f.hx; }); }
   place() {
-    const k = this.g.px, gy = this.gy * k; for (const f of this.f) { const n = $(`.foe[data-u="${f.e.uid}"]`); if (!n) continue; const s = sprite(f.e.id), h = s.h * k; n.style.left = f.hx * k + 'px'; n.style.top = gy + 'px'; n.style.setProperty('--h', h + 'px'); n.style.setProperty('--w', Math.max(s.w * k, 50) + 'px'); n.style.setProperty('--col', f.colw * k + 'px'); const top = parseFloat(getComputedStyle(this.root).getPropertyValue('--top')) || 0; n.style.setProperty('--up', Math.min(h + 4 * k, gy - top - this.g.u * 62) + 'px'); }
+    const k = this.g.px, gy = this.gy * k; for (const f of this.f) { const n = $(`.foe[data-u="${f.e.uid}"]`); if (!n) continue; const s = sprite(f.e.id), h = s.h * k; n.style.left = f.hx * k + 'px'; n.style.top = gy + 'px'; n.style.setProperty('--h', h + 'px'); n.style.setProperty('--w', Math.max(s.w * k, 50) + 'px'); n.style.setProperty('--col', f.colw * k + 'px'); const top = parseFloat(getComputedStyle(this.root).getPropertyValue('--top')) || 0; f.mvUp = Math.min(h + 4 * k, gy - top - this.g.u * 62); this.fitMoves(f); }
     const m = $('#me'); if (m) { m.style.left = this.h.hx * k + 'px'; m.style.top = gy + 'px'; }
     this.layHand();
+  }
+
+  /* keep an enemy's moves on the screen: three in a row for bosses, never past the top or the edge */
+  fitMoves(f) {
+    const n = $(`.foe[data-u="${f.e.uid}"]`), box = n && $('.intents', n); if (!box || f.mvUp == null) return; const K = [...box.children], u = this.g.u, k = this.g.px; box.classList.toggle('many', !this.por && K.length > 2 && !!f.e.d.boss); box.style.marginLeft = 0;
+    n.style.setProperty('--up', Math.max(20, Math.min(f.mvUp, this.gy * k - box.offsetHeight - 5 * u)) + 'px'); if (!K.length) return;
+    const x0 = f.hx * k + box.offsetLeft, lo = x0 + Math.min(...K.map(x => x.offsetLeft)), hi = x0 + Math.max(...K.map(x => x.offsetLeft + x.offsetWidth)), W = this.VW * k - 6 * u; if (hi > W) box.style.marginLeft = -Math.min(hi - W, lo - 6 * u) + 'px';
   }
 
   /* ----- DOM state ----- */
   spdHTML(t) { const b = this.b, me = t === b.p, op = !me && b.canOpen(t); return `<span class="spd ${me ? 'me' : op ? 'open' : 'fast'}" data-sp="${me ? 'p' : t.uid}">${icon('dash', me ? C.cy3 : op ? '#a5f5b4' : '#ffb3bc')}<b>${b.spd(t)}</b>${op ? icon('aim', '#a5f5b4') : ''}</span>`; }
   spdTip(t, n) { const b = this.b, me = t === b.p, r = b.spdRange(t); this.g.ui.tip(n, `<b>Speed ${b.spd(t)}</b><p>${t.d && t.d.echo ? 'Always matches yours.' : `Rolled every turn, from ${r[0]} to ${r[1]}.`}${t.knock ? ` Slowed by ${t.knock} this turn: it lost a clash.` : ''}</p><p>${me ? 'You can attack an enemy directly only while your Speed is higher than its Speed. Clashing works at any Speed.' : b.canOpen(t) ? 'You are faster: you can attack it directly.' : 'You are not faster: clash with its move first. Winning a clash slows it by ' + RULE.knock + '.'}</p>`); }
   statuses(st) { return Object.keys(st).filter(k => st[k] > 0).map(k => `<span class="st" data-st="${k}" style="--c:${STATUS[k].col}">${statusIcon(k)}${st[k]}</span>`).join(''); }
-  bar(e) { const p = clamp(e.hp / e.max * 100, 0, 100); return `<div class="hp${e.block ? ' blocked' : ''}"><i class="lag" style="width:${p}%"></i><i style="width:${p}%"></i><b>${e.hp}/${e.max}</b>${e.block ? `<span class="bk">${e.block}</span>` : ''}</div><div class="sts">${this.spdHTML(e)}${this.statuses(e.st)}</div>`; }
+  bar(e) { const p = clamp(e.hp / e.max * 100, 0, 100); return `<div class="hp${e.block ? ' blocked' : ''}"><i class="lag" style="width:${p}%"></i><i style="width:${p}%"></i><b>${e.hp}/${e.max}</b>${e.block ? `<span class="bk">${e.block}</span>` : ''}</div><div class="sts">${this.spdHTML(e)}${this.statuses(e.st)}${e !== this.b.p && this.b.guarded(e) ? `<span class="gst">${icon('blk', '#7ff0dc')}−${Math.round(100 - RULE.guard * 100)}%</span>` : ''}</div>`; }
   intentHTML(e, it) {
     const b = this.b, mv = it.mv, tg = mv.tags || [], c = b.eClash(e, it, null), lock = tg.includes('locked'), hid = tg.includes('hidden'), mir = tg.includes('mirror');
     const q = c.o.down ? { ...c.d, s: sizeDown(c.d.s) } : c.d; const cs = lock ? 'No clash' : hid ? '??' : mir ? 'Yours+' + (1 + c.o.mod) : dStr(q, c.o.mod), cut = b.foeCut(it);
-    const x = b.eDmgExtra(e, mv), dd = mv.d ? dStr(mv.d, x) : ''; const fx = []; for (const f of mv.fx || []) { if (f[1] === 'st') fx.push(`${statusIcon(f[3])}<u>${f[4]}</u>`); if (f[1] === 'blk') fx.push(`${icon('blk', C.bl)}<u>${f[2]}</u>`); if (f[1] === 'heal' || f[1] === 'healally') fx.push(`${icon('heart', C.grn)}<u>${f[2]}</u>`); if (f[1] === 'eat') fx.push(icon('deck', C.red3)); if (f[1] === 'flag') fx.push(icon('aim', C.red3)); }
+    const x = b.eDmgExtra(e, mv), dd = mv.d ? dStr(mv.d, x) : ''; const fx = []; for (const f of mv.fx || []) { if (f[1] === 'st') fx.push(`${statusIcon(f[3])}<u>${f[4]}</u>`); if (f[1] === 'blk') fx.push(`${icon('blk', C.bl)}<u>${f[2]}</u>`); if (f[1] === 'heal' || f[1] === 'healally') fx.push(`${icon('heart', C.grn)}<u>${f[2]}</u>`); if (f[1] === 'healper') fx.push(`${icon('heart', C.grn)}<u>${f[2]} each</u>`); if (f[1] === 'cover') fx.push(`${icon('blk', C.bl)}<u>${f[2]}</u>`); if (f[1] === 'call') fx.push(`${icon('call', C.red3)}<u>${Math.max(0, Math.min(f[2].length, b.space())) || 0}</u>`); if (f[1] === 'rake') fx.push(`${icon('sync', C.red3)}<u>−${f[2]}</u>`); if (f[1] === 'junk') fx.push(`${icon('deck', C.red3)}<u>+${f[3]}</u>`); if (f[1] === 'eat') fx.push(icon('deck', C.red3)); if (f[1] === 'flag') fx.push(icon('aim', C.red3)); }
     const tags = tg.filter(t => t !== 'hidden' && t !== 'locked').map(t => `<span class="tg">${TAGS[t].n}</span>`).join('');
     return `<button class="intent ${mv.k || 'atk'}${lock ? ' lock' : ''}${c.o.adv ? ' adv' : ''}" data-i="${it.uid}"><span class="in">${esc(mv.n)}</span><span class="row">${diceChip('clash', cs, '', it.left ? 'hurt' : '')}${dd ? diceChip('dmg', dd, cut < 1 ? '−' + Math.round(100 - cut * 100) + '%' : '') : ''}</span>${fx.length || tags ? `<span class="fx">${fx.join('')}${tags}</span>` : ''}</button>`;
   }
   sync(full) {
     const b = this.b; if (!this.live || !$('#me')) return;
     $('#me').innerHTML = this.bar(b.p) + `<div class="inst">${Object.keys(b.p.inst).map(k => `<span>${{ deadeye: 'Deadeye', hive: 'Hive', rootkit: 'Rootkit', bunker: 'Bunker', moonless: 'Moonless', bell: 'Final Bell' }[k]}</span>`).join('')}</div>`;
-    for (const e of b.foes) { const n = $(`.foe[data-u="${e.uid}"]`); n.classList.toggle('dead', e.hp <= 0); n.classList.toggle('fast', !b.canOpen(e)); $('.plate', n).innerHTML = `<div class="en">${ENEMIES[e.id].n}</div>` + this.bar(e); const key = e.intents.map(i => i.uid + '|' + this.intentHTML(e, i)).join(); if (n._k !== key) { n._k = key; const box = $('.intents', n); box.innerHTML = e.intents.map(i => this.intentHTML(e, i)).join(''); [...box.children].forEach((x, i) => { const it = e.intents[i]; x.onclick = ev => { ev.stopPropagation(); this.tapIntent(e, it, x); }; x.onpointerenter = ev => { if (ev.pointerType === 'mouse') { if (this.arm && !this.drag) this.aimAt({ foe: e, intent: it, el: x }); else if (!this.arm) this.tipIntent(e, it, x); } }; x.onpointerleave = ev => { if (ev.pointerType === 'mouse') { this.g.ui.tip(null); if (!this.drag) this.aimAt(null); } }; }); } }
+    for (const e of b.foes) { const n = $(`.foe[data-u="${e.uid}"]`); if (!n) continue; n.classList.toggle('dead', e.hp <= 0 || !!e.fled); n.classList.toggle('fast', !b.canOpen(e)); $('.plate', n).innerHTML = `<div class="en">${ENEMIES[e.id].n}</div>` + this.bar(e); const key = e.intents.map(i => i.uid + '|' + this.intentHTML(e, i)).join(); if (n._k !== key) { n._k = key; const box = $('.intents', n); box.innerHTML = e.intents.map(i => this.intentHTML(e, i)).join(''); [...box.children].forEach((x, i) => { const it = e.intents[i]; x.onclick = ev => { ev.stopPropagation(); this.tapIntent(e, it, x); }; x.onpointerenter = ev => { if (ev.pointerType === 'mouse') { if (this.arm && !this.drag) this.aimAt({ foe: e, intent: it, el: x }); else if (!this.arm) this.tipIntent(e, it, x); } }; x.onpointerleave = ev => { if (ev.pointerType === 'mouse') { this.g.ui.tip(null); if (!this.drag) this.aimAt(null); } }; }); const f = this.f.find(q => q.e === e); if (f) this.fitMoves(f); } }
     this.root.querySelectorAll('.st').forEach(s => { s.onpointerenter = () => this.g.ui.tip(s, `<b>${STATUS[s.dataset.st].n}</b><p>${STATUS[s.dataset.st].t}</p>`); s.onpointerleave = () => this.g.ui.tip(null); });
     this.root.querySelectorAll('.spd').forEach(s => { const t = s.dataset.sp === 'p' ? b.p : b.foes[+s.dataset.sp]; s.onpointerenter = () => this.spdTip(t, s); s.onpointerleave = () => this.g.ui.tip(null); });
     $('#orb').innerHTML = `<b>${b.p.energy}</b>`; $('#orb').classList.toggle('empty', b.p.energy <= 0);
     $('#sync .pips').innerHTML = `<span>SYNC</span>` + [0, 1, 2, 3, 4, 5].map(i => `<i class="${i < b.p.sync ? 'on' : ''}"></i>`).join(''); $('#oc').disabled = b.busy || b.ocUsed || b.p.sync < 3; $('#oc').innerHTML = b.ocUsed ? 'Used' : 'Overclock <s>3</s>';
     $('#drawp').innerHTML = icon('deck', C.n6) + `<b>${b.draw.length}</b><span>Draw</span>`; $('#discp').innerHTML = icon('deck', C.n5) + `<b>${b.discard.length}</b><span>Discard</span>`;
     const inc = b.incoming(); $('#inc').innerHTML = inc.raw ? `<b>Incoming ${inc.lo === inc.hi ? inc.hi : inc.lo + '–' + inc.hi}</b>` : ''; $('#inc').classList.toggle('dead', inc.hi >= b.p.hp);
-    const tb = $('#table'); tb.hidden = !b.table; if (b.table) tb.innerHTML = `<b>${TABLE[b.table].n}</b> ${TABLE[b.table].t} <em>Next: ${TABLE[b.tableNext].n}</em>`;
+    const tb = $('#table'); tb.hidden = !b.table; if (b.table) { const q = b.house, e = b.dealer(); tb.classList.toggle('paid', !!q.paid); tb.innerHTML = `<span class="pd"><img alt="${q.a}" src="${pipURL(q.a)}"><img alt="${q.b}" src="${pipURL(q.b)}"></span><span><b>${this.rule()}</b> ${TABLE[b.table].t(q)}${e && b.ties(e) < 0 ? ' <em>Ties go to the Dealer.</em>' : ''}</span>`; }
     $('#end').classList.toggle('glow', !b.busy && !b.over && !b.hand.some(c => b.usable(c))); $('#end').disabled = b.busy;
     $('#bstims').innerHTML = this.g.run.stims.map((s, i) => `<button class="stim" data-i="${i}" title="${STIMS[s].n}: ${STIMS[s].t}"><img alt="" src="${stimURL(s)}"></button>`).join('');
     $('#bstims').querySelectorAll('button').forEach(x => { const s = this.g.run.stims[x.dataset.i]; x.onclick = async () => { if (b.busy || b.over) return; this.g.run.stims.splice(+x.dataset.i, 1); this.g.ui.tip(null); await b.useStim(s); }; x.onpointerenter = () => this.g.ui.tip(x, `<b>${STIMS[s].n}</b><p>${STIMS[s].t}</p>`); x.onpointerleave = () => this.g.ui.tip(null); });
     this.hand();
     for (const f of this.f) f.hpLag = f.e.hp;
   }
+  rule() { const b = this.b; return TABLE[b.table].n + (b.table === 'point' ? ' ' + b.house.sum : ''); }
   hand() {
     const b = this.b, box = $('#hand'); if (!box) return; const keep = new Set(b.hand);
     for (const [c, n] of this.cards) if (!keep.has(c)) { n.remove(); this.cards.delete(c); }
@@ -139,9 +162,10 @@ class BattleView {
   }
   tipIntent(e, it, n) {
     const mv = it.mv, b = this.b, c = b.eClash(e, it, null), x = b.eDmgExtra(e, mv), tg = mv.tags || []; let h = `<b>${esc(mv.n)}</b>`;
-    if (!tg.includes('locked')) h += `<p>${tg.includes('hidden') ? 'Clash dice hidden.' : tg.includes('mirror') ? 'Clash: copies your card, +' + (1 + c.o.mod) + '.' : `Clash ${dStr(c.d, c.o.mod)} (${dMin(c.d, c.o.mod)}–${dMax(c.d, c.o.mod)}).`} Play an Attack or Defence card on this to clash.</p>${!tg.includes('hidden') && !tg.includes('mirror') && lives(c.d) > 1 ? `<p>You must break ${lives(c.d)} dice to stop it.</p>` : ''}`; if (mv.d) h += `<p>Damage ${dStr(mv.d, x)} (${dMin(mv.d, x)}–${dMax(mv.d, x)}).</p>`;
-    for (const f of mv.fx || []) { const wc = f[0] === 'winc' ? 'If it beats your card: ' : ''; if (f[1] === 'st') h += `<p>${wc}${f[2] === 'you' ? 'You get' : f[2] === 'me' ? 'It gains' : 'All enemies gain'} <b>${STATUS[f[3]].n} ${f[4]}</b>. ${STATUS[f[3]].t}</p>`; if (f[1] === 'blk') h += `<p>Gains ${f[2]} Block.</p>`; if (f[1] === 'heal') h += `<p>${wc}heals ${f[2]}.</p>`; if (f[1] === 'healally') h += `<p>Heals its most wounded ally by ${f[2]}.</p>`; if (f[1] === 'eat') h += `<p>${wc}that card is Exhausted.</p>`; if (f[1] === 'flag') h += '<p>Loads a 2d6+6 shot for next turn that cannot be clashed. Win this clash to stop it.</p>'; }
-    if (mv.bonus) h += `<p>${{ pack: '+1 damage for each other Skitter alive.', spark: '+4 damage for each Spark.', interest: 'Interest adds to clash and damage.' }[mv.bonus]}</p>`; tg.forEach(t => h += `<p><b>${TAGS[t].n}</b>: ${TAGS[t].t}</p>`); this.g.ui.tip(n, h);
+    if (!tg.includes('locked')) h += `<p>${tg.includes('hidden') ? 'Clash dice hidden.' : tg.includes('mirror') ? 'Clash: copies your card, +' + (1 + c.o.mod) + '.' : `Clash ${dStr(c.d, c.o.mod)} (${dMin(c.d, c.o.mod)}–${dMax(c.d, c.o.mod)}).`} ${c.floor && c.d.n ? ` Rigged: no die can roll below ${c.floor}.` : ''} Play an Attack or Defence card on this to clash.</p>${!tg.includes('hidden') && !tg.includes('mirror') && lives(c.d) > 1 ? `<p>You must break ${lives(c.d)} dice to stop it.</p>` : ''}`; if (mv.d) h += `<p>Damage ${dStr(mv.d, x)} (${dMin(mv.d, x)}–${dMax(mv.d, x)}).</p>`;
+    for (const f of mv.fx || []) { const wc = f[0] === 'winc' ? 'If it beats your card: ' : ''; if (f[1] === 'st') h += `<p>${wc}${f[2] === 'you' ? 'You get' : f[2] === 'me' ? 'It gains' : 'All enemies gain'} <b>${STATUS[f[3]].n} ${f[4]}</b>. ${STATUS[f[3]].t}</p>`; if (f[1] === 'blk') h += `<p>Gains ${f[2]} Block.</p>`; if (f[1] === 'heal') h += `<p>${wc}heals ${f[2]}.</p>`; if (f[1] === 'healally') h += `<p>Heals its most wounded ally by ${f[2]}.</p>`; if (f[1] === 'eat') h += `<p>${wc}that card is Exhausted.</p>`; if (f[1] === 'flag') { const L = e.d.mv[e.d.load]; h += `<p>Loads ${L.n} for next turn: ${L.d} damage that cannot be clashed. Win this clash to stop it.</p>`; }
+      if (f[1] === 'call') h += `<p>${b.space() > 0 ? `Calls in ${[...new Set(f[2])].map(k => (f[2].length > 1 ? Math.min(f[2].length, b.space()) + ' x ' : 'a ') + ENEMIES[k].n).join(', ')}. They act from next turn.` : 'There is no room for more enemies, so it gains 8 Block.'} Win this clash to stop it.</p>`; if (f[1] === 'cover') h += `<p>Gives ${b.foes.find(q => q.hp > 0 && !q.called) ? ENEMIES[b.foes.find(q => q.hp > 0 && !q.called).id].n : 'itself'} ${f[2]} Block.</p>`; if (f[1] === 'healper') h += `<p>Heals ${f[2]} for each ally it called that is still standing.</p>`; if (f[1] === 'rake') h += `<p>Takes up to ${f[2]} of your SYNC, and gains ${f[3]} Block for each.</p>`; if (f[1] === 'junk') h += `<p>Shuffles ${f[3]} ${CARDS[f[2]].n} cards into your draw pile. They do nothing, and cost 1 Energy to throw away.</p>`; }
+    if (mv.bonus) h += `<p>${{ pack: `+1 damage for each other ${ENEMIES[e.id].n} alive.`, goons: '+2 damage for each ally it called that is still standing.', spark: '+4 damage for each Spark.', interest: 'Interest adds to clash and damage.' }[mv.bonus]}</p>`; tg.forEach(t => h += `<p><b>${TAGS[t].n}</b>: ${TAGS[t].t}</p>`); this.g.ui.tip(n, h);
   }
   tipFoe(e, n) { const b = this.b; this.g.ui.tip(n, `<b>${ENEMIES[e.id].n}</b><p>${ENEMIES[e.id].tip}</p><p>Speed ${b.spd(e)}, yours ${b.spd(b.p)}. ${b.canOpen(e) ? 'You can attack it directly.' : 'Too fast to attack directly.'}</p>`); }
 
@@ -211,7 +235,13 @@ class BattleView {
       case 'status': { const a = this.act(d.who); SFX.play('status'); this.pop(a, STATUS[d.id].n.replace(/[^A-Za-z ]/g, ' ') + ' ' + d.n, STATUS[d.id].col, 1, -8); this.sync(); await this.W(150); break; }
       case 'note': { const a = d.foe ? this.act(d.foe) : h; this.pop(a, d.t, { en: C.yel, sync: C.cy, prog: C.pu3, lose: C.red3 }[d.col] || C.white, 1, -8); this.sync(); await this.W(160); break; }
       case 'foeBuff': { const a = this.act(d.foe); SFX.play('buff'); this.say(d.intent.mv.n, C.pu3, 650); a.qv -= 4; await this.W(90); a.vy = 110; this.aura(a, d.intent.mv.k === 'def' ? FC.cyan : FC.purple, 16); await this.W(300); break; }
-      case 'phase': { SFX.play('boss'); this.flash = .25; this.shake = 6; this.say('PHASE 2', C.red3, 1000); this.sync(); this.hint(d.t); await this.W(1000); break; }
+      case 'phase': { SFX.play('boss'); this.flash = .25; this.shake = 6; this.say('PHASE ' + d.foe.phase, C.red3, 1000); this.sync(); this.hint(d.t); await this.W(1000); break; }
+      /* reinforcements walk on from the right, and everyone makes room */
+      case 'summon': { const a = this.mk(d.foe); a.x = this.VW + 40; this.f[d.foe.uid] = a; this.addFoe(d.foe); this.spread(); this.place(); this.sync(); if (d.first) g.tut('summon', b); SFX.play('dash'); a.trail = FOE_GLOW[d.foe.id]; a.tx = a.x; await Promise.all(this.f.filter(f => !f.dead).map(f => this.tw(f, { x: f.hx }, f === a ? 300 : 220))); a.trail = null; a.vy = 90; this.ring(a.x, this.gy + 1, 30, FOE_GLOW[d.foe.id], { flat: 1, z: 0 }); await this.W(150); break; }
+      case 'flee': for (const e of d.list) { const a = this.act(e); a.face = false; a.trail = '#5a6070'; a.tx = a.x; } this.sync(); SFX.play('dash'); await Promise.all(d.list.map(e => this.tw(this.act(e), { x: this.VW + 60 }, 420, ease.in))); d.list.forEach(e => { this.act(e).dead = true; this.act(e).a = 0; }); break;
+      case 'house': await this.houseThrow(d); break;
+      case 'point': SFX.play('crit'); SFX.play('coin'); this.say('POINT ' + d.sum + (d.hard ? ' THE HARD WAY' : ''), C.yel, 700); this.chunks(this.C.L.x, this.C.dy + 18, 22, ['#ffe28a', '#ffb43c', '#ffffff'], { up: 120, sp: 130 }); await this.W(280); break;
+      case 'junk': { const a = this.act(d.foe); for (let i = 0; i < d.n; i++) { SFX.play('draw', i); this.fly({ x0: a.x - this.half(a) * .5, y0: this.mid(a), x1: 14, y1: this.VH - 6, ms: 380, arc: 34, spr: 'fx_marker', spin: 9, face: 0 }); await this.W(110); } await this.W(260); this.pop(h, d.n + ' ' + CARDS[d.id].n.toUpperCase() + 'S', C.red3, 1, -8); this.sync(); await this.W(150); break; }
       case 'dot': case 'inst': break;
       case 'overclock': SFX.play('buff'); SFX.play('power'); this.aura(h, FC.gold, 24, .6); this.bolt(h.x - 12, this.gy - 50, h.x + 6, this.gy, FC.cyan, .3); this.ring(h.x, this.mid(h), 46, '#ffe28a'); this.pop(h, 'OVERCLOCK', C.yel, 1); this.sync(); break;
       case 'stim': SFX.play('loot'); this.pop(h, STIMS[d.id].n, C.white, 1); break;
@@ -221,6 +251,12 @@ class BattleView {
       case 'end': this.focus(0); this.sync(); this.root.classList.remove('cine'); this.dimT = 0; if (d.r === 'win') { await this.W(350); this.say('CLEARED', C.grn, 900); SFX.play('crit'); this.skip = false; await this.W(700); } else { this.h.dead = true; SFX.play('die'); h.act = 'hurt'; h.lead = 1; this.dimT = .8; this.impactFrame(120); await this.W(200); this.breakUp(h, true); await this.W(420); await sleep(500); } break;
     }
     if (b.phase === 'foe' && type === 'strike') this.f.forEach(f => { if (f.x !== f.hx && !f.dead) this.tw(f, { x: f.hx }, 100); });
+  }
+  /* the Dealer throws his two dice across the floor; where they stop is the rule for the turn */
+  async houseThrow(d) {
+    const a = this.act(d.foe), x0 = a.x - this.half(a) * .3, y0 = this.mid(a), cx = Math.round(this.VW * (this.por ? .5 : .43)), y1 = this.gy + 12, m = 1.55, hot = { low: '#d9b3ff', dbl: '#ffe28a', seven: '#ff8a96', yo: '#a5f5b4', point: '#ffd36a' }[d.rule]; a.ln -= 9; SFX.play('d20');
+    [d.a, d.b].forEach((v, i) => this.add({ m, d: (g, P, u, t) => { const q = clamp(t / (.5 + i * .09), 0, 1), x1 = cx + (i ? 13 : -13), x = lerp(x0, x1, ease.out(q)), h = Math.abs(Math.cos(q * Math.PI * 2.5)) * (1 - q) * 34, y = lerp(y0, y1, Math.min(1, q * 2.2)) - (q < .45 ? 0 : h), s = 18 * (t > 1.35 ? 1 - (t - 1.35) * 5 : 1); if (s <= 0) return; g.globalAlpha = .5; P.e(x, y1 + 1, 9, 2.4, '#050509'); g.globalAlpha = 1; pipDie(g, x, y - s / 2, s, q < 1 ? 1 + Math.floor(hash2(Math.floor(t * 26), i) * 6) : v, q < 1 ? (1 - q) * 11 * (i ? 1 : -1) : 0, q >= 1 ? hot : null); } }));
+    await this.W(500); SFX.play('settle', 2); this.dust(cx - 13, 3); await this.W(90); SFX.play('settle', 5); this.dust(cx + 13, 3); this.shake = 2; this.say(this.rule(), hot, 850); this.sync(); this.g.tut('house', this.b); const T = $('#table'); T.classList.remove('new'); void T.offsetWidth; T.classList.add('new'); if (d.rule === 'dbl') { this.flash = .12; SFX.play('crit'); } else SFX.play(d.rule === 'yo' ? 'win' : 'status'); await this.W(620);
   }
   ask(d) {
     if (this.skip) this.skip = false; const n = el(`<div id="ask"><b>Your last die loses, ${d.A.total} to ${d.B.total}</b><div><button class="btn yes">${d.free ? 'Reroll free' : 'Reroll it <s>2 SYNC</s>'}</button><button class="btn dim no">Let it break</button></div><p>${Math.round(d.odds * 100)}% to win the clash if you do</p></div>`); this.root.appendChild(n); this.g.cine = true; this.g.tut('ask', this.b);
@@ -246,7 +282,7 @@ class BattleView {
       shadow(g, x, this.gy + 1, s.w / 2.6 * (1 - Math.min(.5, a.up / 90))); if (a.a > .9 && !inv) { g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; g.globalAlpha = .2; g.drawImage(lightDisc(me ? '#7fb8d0' : FOE_GLOW[id] || '#ffffff'), x - s.w * .9, this.gy - 5, s.w * 1.8, 14); g.globalAlpha = 1; g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over'; }
       const lean = a.ln * (a.face ? -1 : 1), so = { left: a.face, act: me ? (a.hurt > 0 ? 'hurt' : a.act || 'rest') : undefined, frame: t * 5 + (me ? 0 : a.e.uid * 1.3), flash: a.fl > 0, col: inv ? (a.lead || a.hurt > 0 ? '#ffffff' : '#2b2336') : undefined, alpha: a.a, sy: a.sq * (1 + a.q), sx: a.sx * (1 - a.q * .8), lean: Math.abs(lean) > .4 ? lean : 0 }; drawSprite(g, id, x, y, so); if (!so.flash && !inv) { g.globalCompositeOperation = 'lighter'; drawSprite(g, id, x, y, { ...so, glow: 1, alpha: a.a * (.45 + Math.sin(t * 5 + x) * .1) }); g.globalCompositeOperation = 'source-over'; }
       const bl = me ? this.b.p.block : a.e.block; if ((bl > 0 || a.sh > 0) && !inv) { g.globalAlpha = a.sh > 0 ? .75 : .32; const w = Math.round(s.w / 2) + 4, H = s.h + 2, d = a.face ? -1 : 1; for (let i = 0; i < H; i += 1) { const k = Math.round(Math.sin(i / H * Math.PI) * 4); P.r(x + d * (w - 3 + k), y - H + i, 2, 1, a.sh > .25 ? C.white : i % 4 ? C.bl : C.cy3); } g.globalAlpha = 1; }
-      if (!me && a.e.phase === 2 && Math.random() < .25) this.sparks.push({ x: x + (Math.random() - .5) * s.w * .7, y: y - Math.random() * s.h, vx: 0, vy: -26, t: .5, c: C.red3 });
+      if (!me && a.e.phase > 1 && Math.random() < .25) this.sparks.push({ x: x + (Math.random() - .5) * s.w * .7, y: y - Math.random() * s.h, vx: 0, vy: -26, t: .5, c: C.red3 });
       if (me && this.b.p.st.iai > 0 && !inv) for (let i = 0; i < this.b.p.st.iai; i++) { const q = t * 2.2 + i / this.b.p.st.iai * TAU, f = Math.sin(q); const X = x + Math.cos(q) * 20, Y = this.gy - 15 + f * 4; g.globalAlpha = f > 0 ? 1 : .55; P.r(X - 1, Y - 4, 2, 7, '#4f7fd8').r(X - .5, Y - 5, 1, 8, '#ffffff').r(X - 1.5, Y + 2, 3, 1, '#ffe28a'); g.globalAlpha = 1; }
     }
     if (!dimmed) dimNow(); this.drawFx(g, P, 1, fd); this.sweepFx();
@@ -265,7 +301,8 @@ class BattleView {
     g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; for (const [x, y] of bg.fires || []) { g.globalAlpha = .22 + hash2(Math.floor(t * 9), x | 0) * .14; g.drawImage(lightDisc('#ff6a1e'), x / HD - 40, y / HD - 30, 80, 60); }
     if (f !== 2) { const bx = VW * (.5 + Math.sin(t * .23) * .5), a = Math.sin(t * .31) * .3; g.globalAlpha = .055; g.fillStyle = THEME[f].spot; g.beginPath(); g.moveTo(bx, -4); g.lineTo(bx + Math.sin(a - .1) * 200, 200); g.lineTo(bx + Math.sin(a + .1) * 200, 200); g.fill(); } g.globalAlpha = 1; g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over';
     drawFog(g, VW, H + 6, t * 5, 0, t, THEME[f].fog, .13);
-    if (f === 1) for (let i = 0; i < 64; i++) { const a = hash2(i, 3), x = (a * VW * 1.2 - t * 50 + VW * 90) % VW, y = (hash2(i, 5) * H + t * (280 + i * 3)) % H; g.globalAlpha = .1 + a * .2; P.r(x, y, .5, 5 + a * 5, '#a8cfe0'); }
+    if (ZONE_ART[f]) ZONE_ART[f].air(P, g, VW, H, 0, 0, t, .7);
+    else if (f === 1) for (let i = 0; i < 64; i++) { const a = hash2(i, 3), x = (a * VW * 1.2 - t * 50 + VW * 90) % VW, y = (hash2(i, 5) * H + t * (280 + i * 3)) % H; g.globalAlpha = .1 + a * .2; P.r(x, y, .5, 5 + a * 5, '#a8cfe0'); }
     else for (let i = 0; i < 34; i++) { const a = hash2(i, 3), x = (a * VW + Math.sin(t + i) * 7 + VW) % VW, y = f === 2 ? (hash2(i, 5) * H - t * (14 + i) + H * 99) % H : (hash2(i, 5) * H + t * (4 + i / 4)) % H; g.globalAlpha = f === 2 ? .5 + Math.sin(t * 6 + i * 3) * .4 : .1 + .22 * Math.max(0, Math.sin(t * 2 + i * 2)); P.r(x, y, i % 5 ? .5 : 1, i % 5 ? .5 : 1, f === 2 ? (i % 3 ? '#ff8a2e' : '#ffd05a') : i % 3 ? '#8d86a6' : '#d9a441'); } g.globalAlpha = 1;
   }
 }

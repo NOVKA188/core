@@ -115,9 +115,9 @@ class Clay {
       if (rim && !e && !at(x - 1, y) && y < h * .9) { const k = at(x, y - 1) ? .5 : .7; c = c.map((v, j) => v + (rim[j] - v) * k); } else if (rim && !e && !at(x - 2, y) && y < h * .8) c = c.map((v, j) => v + (rim[j] - v) * .2);
       set(a, x, y, e && o.dim ? c.map(v => v * o.dim) : c); if (e) { any = true; set(b, x, y, c); }
     }
-    g.putImageData(a, 0, 0); G.putImageData(b, 0, 0);
-    if (any) { const s = newCanvas(W, H), S = s.getContext('2d'); S.globalAlpha = .3; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) S.drawImage(gl, x, y); S.globalAlpha = .13; for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [1, -1], [-1, 1]]) S.drawImage(gl, x, y); S.globalAlpha = 1; S.drawImage(gl, 0, 0); return { r: cv, l: flipX(cv), gr: s, gl: flipX(s) }; }
-    return { r: cv, l: flipX(cv) };
+    g.putImageData(a, 0, 0); G.putImageData(b, 0, 0); const flip = c => { const q = flipX(c); if (o.txt) { const [x, y, tw, th] = o.txt, X = x + 1 + (o.pad || 0), Y = y + 1 + (o.up || 0), n = q.getContext('2d'); n.setTransform(1, 0, 0, 1, 0, 0); n.clearRect(W - X - tw, Y, tw, th); n.drawImage(c, X, Y, tw, th, W - X - tw, Y, tw, th); } return q; };
+    if (any) { const s = newCanvas(W, H), S = s.getContext('2d'); S.globalAlpha = .3; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) S.drawImage(gl, x, y); S.globalAlpha = .13; for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [1, -1], [-1, 1]]) S.drawImage(gl, x, y); S.globalAlpha = 1; S.drawImage(gl, 0, 0); return { r: cv, l: flip(cv), gr: s, gl: flip(s) }; }
+    return { r: cv, l: flip(cv) };
   }
 }
 
@@ -134,7 +134,8 @@ function flipX(cv) { const o = newCanvas(cv.width, cv.height), g = o.getContext(
 
 /* A sprite is { w, h, draw(clay, pose) } in fine pixels. Pose: f frame, b breathing/step offset, run = 0-1 step cycle or -1.
    act = a held battle pose such as 'wind' or 'hit'. opt.pad / opt.up = extra canvas beside and above the body, for weapons.
-   Baked frames are cached: idle[4], run[6], poses, each facing both ways, with a separate layer of glowing pixels. */
+   Baked frames are cached: idle[4], run[6], poses, each facing both ways, with a separate layer of glowing pixels.
+   opt.txt = [x, y, w, h] marks lettering, which is kept readable when the sprite is mirrored. */
 const SPR = {}, _baked = {};
 function defSprite(id, w, h, draw, opt = {}) { SPR[id] = { w, h, draw, opt }; }
 function bakeFrame(id, pose) { const s = SPR[id], X = s.opt.pad || 0, Y = s.opt.up || 0, d = new Clay(s.w + X * 2, s.h + Y); if (X || Y) d.mv(X, Y); s.draw(d, pose); return d.done(s.opt); }
