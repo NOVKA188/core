@@ -51,6 +51,8 @@ p{margin:0}
 #stims{display:flex;gap:calc(4*var(--u))}
 .stim{width:calc(24*var(--u));height:calc(28*var(--u));background:var(--pan);border:calc(2*var(--u)) solid var(--ink);display:grid;place-items:center}
 .stim img{height:calc(22*var(--u))}.stim.nil{opacity:.55}.stim:hover{background:var(--pan2)}
+#gun{height:calc(28*var(--u));min-width:calc(44*var(--u));padding:0 calc(5*var(--u));background:var(--pan);border:calc(2*var(--u)) solid var(--ink);display:grid;place-items:center}#gun img{height:calc(19*var(--u))}#gun:hover{background:var(--pan2)}
+#job{display:flex;flex-direction:column;gap:calc(3*var(--u));align-items:flex-start}#job span{background:rgba(5,6,10,.72);border-left:calc(3*var(--u)) solid var(--c,var(--yel));padding:0 calc(8*var(--u)) calc(2*var(--u)) calc(6*var(--u));font-size:calc(16*var(--u));color:#aab4c4}#job b{color:var(--txt);font-weight:400}#job .ok{--c:var(--grn)}
 #relics{display:flex;flex-wrap:wrap;gap:calc(3*var(--u))}
 .relic{display:inline-grid;width:calc(26*var(--u));height:calc(26*var(--u));place-items:center;filter:drop-shadow(0 calc(2*var(--u)) 0 rgba(4,4,8,.6))}
 .relic img{width:calc(24*var(--u))}
@@ -60,7 +62,7 @@ p{margin:0}
 .hb:hover{background:var(--pan2)}
 #bmenu{flex-direction:column;gap:calc(4*var(--u))}#bmenu i{width:calc(16*var(--u));height:calc(3*var(--u));background:var(--txt)}
 #mini{width:calc(148*var(--u));height:auto;background:rgba(4,4,8,.62);border:calc(2*var(--u)) solid var(--ink);cursor:pointer}
-[data-scene=battle] #mini,[data-scene=battle] #floor,[data-scene=battle] #stims,[data-scene=title] #hud{display:none}
+[data-scene=battle] #mini,[data-scene=battle] #floor,[data-scene=battle] #stims,[data-scene=battle] #gun,[data-scene=battle] #job,[data-scene=title] #hud{display:none}
 [data-scene=battle] #left{flex-direction:row;align-items:center;max-width:76%}
 [data-scene=battle] #who img,[data-scene=battle] #who .hp{display:none}
 [data-scene=battle] #who{padding-block:calc(1*var(--u)) calc(3*var(--u))}
@@ -227,3 +229,5 @@ span.dc{display:flex;align-items:center;gap:calc(5*var(--u));font-size:calc(19*v
 .shop .pick{position:relative;padding:calc(6*var(--u)) calc(8*var(--u)) calc(7*var(--u));gap:calc(8*var(--u));font-size:calc(16*var(--u));align-items:flex-start}.shop .pick b{padding-right:calc(56*var(--u))}.shop .pick .price{position:absolute;right:calc(5*var(--u));top:calc(5*var(--u));font-size:calc(17*var(--u))}.shop .pick img{height:calc(30*var(--u))}
 .por .rew .cards{gap:calc(8*var(--u))}.por .rew .card{zoom:.82}.por .shop .card{zoom:.9}
 .por .shop .evi{display:none}.por .shop h2{font-size:calc(26*var(--u))}.por .shop .ev p{font-size:calc(17*var(--u))}
+
+.hint{text-align:center;color:#9aa6b8;margin:calc(4*var(--u)) 0}#bigmap{touch-action:manipulation}.guns .evi{image-rendering:pixelated;height:auto;width:calc(128*var(--u))}

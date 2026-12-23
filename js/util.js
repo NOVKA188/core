@@ -57,9 +57,10 @@ function clashOdds(a, b, inverted) {
 }
 /* ----- full clashes -----
    One side: {d, mod, aim, cor, re1, low, band}. n = its dice still whole, r = rolls already made this clash.
-   Each roll the loser's rightmost die breaks and its other dice gain Grit; ties break nothing. The clash ends when one side has no dice. */
+   Each roll the loser's rightmost die breaks; ties break nothing. The clash ends when one side has no dice. */
 const lives = d => Math.max(1, D(d).n);
-const sideDice = (c, n) => { const d = D(c.d); return { n: d.n ? n : 0, s: d.s, k: d.k + RULE.grit * (lives(d) - n) }; };
+/* the dice a side throws with n left. Both the real rolls and the shown odds use this, so a buff for broken dice belongs here: lives(d) - n have broken so far */
+const sideDice = (c, n) => { const d = D(c.d); return { n: d.n ? n : 0, s: d.s, k: d.k }; };
 const sideOpt = (c, n, r) => ({ mod: c.mod || 0, adv: (c.aim || 0) > r, down: (c.cor || 0) > r, re1: c.re1, low: n === 1 ? c.low || 0 : 0, critBand: n === 1 ? c.band || 0 : 0 });
 const _ro = new Map();
 function rollOdds(a, na, b, nb, r, inv) {

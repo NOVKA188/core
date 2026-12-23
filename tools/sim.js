@@ -1,9 +1,9 @@
-/* Plays full runs without a screen to check balance: node tools/sim.js [runs] [mix|all|never] [low|std|high] [hero] */
+/* Plays full runs without a screen to check balance: node tools/sim.js [runs] [mix|all|never] [low|std|high] [hero] [0|1|2 = how well the shootouts go] */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = ['util', 'data', 'battle'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const ctx = { console, setTimeout, Math, Promise }; vm.createContext(ctx);
-vm.runInContext(src + '\nthis.G={RNG,Battle,CARDS,ENEMIES,GROUPS,HEROES,RELICS,cardDef,dAvg,D,clamp};', ctx);
-const { RNG, Battle, CARDS, GROUPS, HEROES, RELICS, cardDef, dAvg } = ctx.G;
+vm.runInContext(src + '\nthis.G={RNG,Battle,CARDS,ENEMIES,GROUPS,HEROES,RELICS,FIELD,GUNS,DRINKS,cardDef,dAvg,D,clamp};', ctx);
+const { RNG, Battle, CARDS, ENEMIES, GROUPS, HEROES, RELICS, FIELD, GUNS, DRINKS, cardDef, dAvg } = ctx.G;
 const N = +process.argv[2] || 200, POLICY = process.argv[3] || 'mix';
 const mid = r => r ? (r[0] + r[1]) / 2 : 0;
 
@@ -26,8 +26,15 @@ function best(b) {
   }
   return bp;
 }
-async function fight(run, group, rng, start, st) {
-  const b = new Battle(run, { group, rng, start, io: async (t, d) => t === 'askReroll' ? (d.odds > 0.35) : undefined });
+/* The floor, as numbers. PREP says how well the shootout goes: 0 = walk straight in, 1 = a decent player, 2 = nearly everything Staggered. */
+const PREP = process.argv[6] == null ? 1 : +process.argv[6];
+function shootout(run, r, g, rng) {
+  if (!PREP) return { prep: null, start: rng.chance(.4) ? 'strike' : 'normal' };
+  const hits = { easy: .8, norm: 1.5, elite: 2.2, boss: 3 }[r] * (PREP > 1 ? .6 : 1), dmg = Math.max(1, FIELD.hit[run.floor] + ({ low: -1, high: 1 }[run.stakes] || 0)); run.hp = Math.max(1, run.hp - dmg * Math.round(hits * 2 * rng.next()));
+  return { start: rng.chance(PREP > 1 ? .9 : .65) ? 'strike' : 'normal', prep: g.map(id => { const big = ENEMIES[id].elite || ENEMIES[id].boss, w = PREP > 1 ? 1 : Math.min(1, .35 + rng.next()); return { cut: w * (big ? FIELD.wearBig : FIELD.wear), fx: w >= 1 ? GUNS[run.gun].fx : null }; }) };
+}
+async function fight(run, group, rng, start, st, prep) {
+  const b = new Battle(run, { group, rng, start, prep, io: async (t, d) => t === 'askReroll' ? (d.odds > 0.35) : undefined });
   await b.begin(); let n = 0;
   while (!b.over && b.turn < 40) { if (b.p.sync >= 5 || (b.p.sync >= 3 && b.p.energy === 0 && b.hand.length)) await b.overclock(); const m = best(b); if (m) { if (!await b.play(m[0], m[1])) throw new Error('illegal ' + m[0].id); } else await b.endTurn(); if (++n > 600) break; }
   if (!b.over) b.over = 'lose';
@@ -41,18 +48,23 @@ function pickCard(run, rng, hero, elite) {
   o.sort((a, b) => sc(b) - sc(a)); if (run.deck.length < 20 && sc(o[0]) > 2) run.deck.push({ id: o[0] });
 }
 async function oneRun(hero, seed, stakes) {
-  const rng = new RNG(seed), H = HEROES[hero], run = { hero, hp: H.hp, max: H.hp, deck: H.deck.map(id => ({ id })), relics: [H.relic], floor: 1, stakes }, st = { turns: [], cl: 0, w: 0 };
+  const rng = new RNG(seed), H = HEROES[hero], run = { hero, hp: H.hp, max: H.hp, deck: H.deck.map(id => ({ id })), relics: [H.relic], floor: 1, stakes, gun: 'side', drinks: {} }, st = { turns: [], cl: 0, w: 0 };
   const relic = boss => { const p = Object.keys(RELICS).filter(k => !RELICS[k].hero && !!RELICS[k].boss === !!boss && !run.relics.includes(k)); const k = rng.pick(p); run.relics.push(k); if (k === 'marrow') { run.max += 20; run.hp += 20; } };
   const upg = () => { const c = run.deck.filter(x => !x.up); c.sort((a, b) => (CARDS[b.id].ra - CARDS[a.id].ra)); if (c[0]) c[0].up = 1; };
   const heal = n => run.hp = Math.min(run.max, run.hp + n);
   for (let f = 1; f <= 3; f++) {
-    run.floor = f; const G = GROUPS[f]; const rooms = ['easy', 'norm', 'event', 'chest', 'norm', 'shop', 'norm', 'elite', 'rest', 'boss'];
+    run.floor = f; const G = GROUPS[f]; const rooms = PREP ? ['drink', 'easy', 'norm', 'gun', 'event', 'chest', 'norm', 'vault', 'shop', 'range', 'norm', 'elite', 'rest', 'boss'] : ['easy', 'norm', 'event', 'chest', 'norm', 'shop', 'norm', 'elite', 'rest', 'boss'];
+    const job = PREP && rng.chance(PREP > 1 ? .9 : .6) ? rng.pick(['up', 'up', 'implant', 'rare', 'chits']) : 0;
     for (const r of rooms) {
-      if (r === 'event') { rng.chance(.5) ? upg() : heal(8); } else if (r === 'chest') relic(); else if (r === 'shop') { if (f > 1) { rng.chance(.5) ? relic() : 0; } heal(12); const i = run.deck.findIndex(c => c.id === 'jab' && !c.up); if (i >= 0) run.deck.splice(i, 1); pickCard(run, rng, hero, true); }
+      if (r === 'drink') { const k = rng.pick(['cola', 'broth', 'fizz', 'mint', 'gum']); if (DRINKS[k].fights) run.drinks[k] = 3; }
+      else if (r === 'gun') run.gun = rng.pick(Object.keys(GUNS));
+      else if (r === 'vault') { const n = PREP > 1 ? 3 : rng.pick([3, 3, 2, 2, 1, 0]); run.hp = Math.max(1, run.hp - (3 - n) * FIELD.hit[f]); if (n === 3) relic(); else if (n === 2) { pickCard(run, rng, hero, true); run.deck[run.deck.length - 1].up = 1; } if (job === 'up') upg(); if (job === 'implant') relic(); if (job === 'rare') run.deck.push({ id: rng.pick(ARCH[hero].filter(k => CARDS[k].ra > 1)) }); }
+      else if (r === 'range') { if (rng.chance(PREP > 1 ? .8 : .4)) pickCard(run, rng, hero, true); if (rng.chance(.5)) pickCard(run, rng, hero, true); }
+      else if (r === 'event') { rng.chance(.5) ? upg() : heal(8); } else if (r === 'chest') relic(); else if (r === 'shop') { if (f > 1) { rng.chance(.5) ? relic() : 0; } heal(12); const i = run.deck.findIndex(c => c.id === 'jab' && !c.up); if (i >= 0) run.deck.splice(i, 1); pickCard(run, rng, hero, true); }
       else if (r === 'rest') { run.hp < run.max * .6 ? heal(Math.round(run.max * .35)) : upg(); }
-      else { const g = r === 'elite' || r === 'boss' ? [rng.pick(G[r])] : rng.pick(G[r]); const h0 = run.hp;
-        if (!await fight(run, g, rng, rng.chance(.4) ? 'strike' : 'normal', st)) return { win: 0, f, r, g: g.join('+'), st };
-        (st.loss = st.loss || {})[f + r] = [...(st.loss[f + r] || []), h0 - run.hp];
+      else { const g = r === 'elite' || r === 'boss' ? [rng.pick(G[r])] : rng.pick(G[r]); const h0 = run.hp, S = shootout(run, r, g, rng);
+        if (!await fight(run, g, rng, S.start, st, S.prep)) return { win: 0, f, r, g: g.join('+'), st };
+        for (const k in run.drinks) if (--run.drinks[k] <= 0) delete run.drinks[k]; (st.loss = st.loss || {})[f + r] = [...(st.loss[f + r] || []), h0 - run.hp];
         if (run.relics.includes('kidney')) heal(4); heal(r === 'boss' ? Math.round((run.max - run.hp) * .7) : 4); pickCard(run, rng, hero, r !== 'easy' && r !== 'norm'); if (r === 'elite') relic(); if (r === 'boss') { relic(true); upg(); } }
     }
   }

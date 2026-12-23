@@ -7,11 +7,23 @@ A dark cyberpunk pixel art roguelike for the browser. You walk and shoot through
 ## The rules in one minute
 
 - Every enemy shows its next move above its head: blue dice for the **clash**, orange dice for the **damage**, plus any effects.
-- Drop an Attack or Defence card on that move to clash. Both sides roll all their clash dice, and the lower total loses its **rightmost die**. The dice it has left get +2. Keep rolling until one side has no dice.
+- Drop an Attack or Defence card on that move to clash. Both sides roll all their clash dice, and the lower total loses its **rightmost die**. Keep rolling until one side has no dice.
 - The winner's card or attack goes through and the loser's is cancelled. A winning attack then rolls its damage dice, minus 25% for each clash die the winner lost on the way.
 - Everyone rolls **Speed** each turn. You can attack an enemy directly only if you are faster than it: that always hits for +2 damage, but the enemy still attacks you. Winning a clash slows that enemy by 3 for the turn.
 - Winning clashes earns **SYNC**. Spend 2 to reroll your last die when it is about to break, or 3 to Overclock for extra Energy, Aim-Assist and Haste.
 - If you win with every die you have left on its top face, you **crit** and roll damage twice.
+
+## On the floor
+
+- **Shootouts.** Enemies shoot back, each with its own pattern. Your shots fill a bar over each enemy, and the fuller it is, the less HP that enemy has when the cards come out: up to 25% less, or 15% for elites and bosses.
+- A full bar leaves the enemy **Staggered** for a few seconds, and it starts the battle with your gun's effect on it. Dash into a Staggered or unaware enemy for a **First Strike**.
+- Dashing goes straight through shots. Crates block them, barrels blow up, floor plates give shocks on a timer, and a searchlight wakes the whole room.
+- **Six guns** with different shots and effects, found in gun cases.
+- **Contract board** and **drinks machine** at the start of each floor: one paid job, and drinks that last a few battles or the whole floor.
+- **Laser vault:** step on three pads, then open the case. Every shock costs you part of the prize.
+- **Shooting range:** 20 seconds, three prize levels.
+- **Courier drone:** crosses the floor once you have cleared a few rooms. Shoot it down for its parcel.
+- Open the map and pick a cleared room to go straight there.
 
 There are three heroes, three floors, three bosses, 46 cards, implants, stims, a shop, terminals and strangers with d20 checks. Runs save on their own.
 
@@ -36,10 +48,11 @@ You can also open `index.html` straight from disk.
 
 | File | What is in it |
 |---|---|
-| `js/data.js` | The clash and Speed numbers (`RULE`), cards, enemies, implants, stims, bosses' table rules, difficulty |
-| `js/battle.js` | Clash rules, with no drawing code |
+| `js/data.js` | The clash and Speed numbers (`RULE`), the shootout numbers (`FIELD`), guns, drinks, contracts, cards, enemies, implants, stims, bosses' table rules, difficulty |
+| `js/battle.js` | Clash rules, with no drawing code. The dice a side throws after losing some come from `sideDice()` in `js/util.js`, which the shown odds use too |
 | `js/battleview.js` | The battle screen and dice animation |
-| `js/world.js` | Floors, rooms, enemies on the map |
+| `js/world.js` | Floors, rooms, moving around the map |
+| `js/field.js` | What happens on the map: shootouts, enemy shot patterns (`FOE_MAP`), hazards, vault, range, courier drone |
 | `js/events.js` | Strangers and terminals |
 | `js/gfx.js` | The painter: sculpts shaded pixel sprites from simple shapes, plus the dice |
 | `js/sprites.js` | Heroes, enemies, bosses and props. Human faces (not robots) share the `face()` painter |
@@ -58,7 +71,7 @@ node tools/test.js
 bash tools/sim-all.sh 120
 ```
 
-The first checks the data and that the odds shown match real clashes. The second plays full runs with a bot and prints win rates.
+The first checks the data and that the odds shown match real clashes. The second plays full runs with a bot and prints win rates for players who skip the shootouts (`floor0`), do them decently (`floor1`) and ace them (`floor2`).
 
 ## Fonts
 

@@ -1,9 +1,8 @@
 'use strict';
 /* All game content. Numbers here are tuned with tools/sim.js. */
 
-/* clash and speed constants: damage lost per broken clash die, the least that can be left, Speed an enemy loses with a clash, Speed from Haste and Slow, mod = clash bonus from Wired and Jammed,
-   grit = bonus to all later rolls of a clash for each die already lost, so one bad roll does not decide it */
-const RULE = { grit: 2, cut: .25, cutMin: .25, knock: 3, spd: 3, coil: 1, mod: 1 };
+/* clash and speed constants: damage lost per broken clash die, the least that can be left, Speed an enemy loses with a clash, Speed from Haste and Slow, mod = clash bonus from Wired and Jammed */
+const RULE = { cut: .25, cutMin: .25, knock: 3, spd: 3, coil: 1, mod: 1 };
 
 const STATUS = {
   virus:   { n: 'Virus',      col: '#2fd66b', t: 'At the end of the round, lose this much HP (ignores Block), then it drops by 1.' },
@@ -160,33 +159,34 @@ const STIMS = {
 };
 
 /* ---------- Enemies ----------
+   hp assumes the player shoots first: see FIELD.wear
    mv: name, k(ind) atk/up/def, c(lash), d(amage), fx, tags
    sp: Speed range, echo = always has your Speed.
    enemy fx triggers: on = the action lands, winc = only when it beats your card
    ai(e, b) returns the list of move ids for this turn; e.t counts turns from 0 */
 const ENEMIES = {
-  skitter: { n: 'Scrap Skitter', hp: [12, 15], sp: [4, 7], mv: { nip: { n: 'Nip', c: '1d6+3', d: '1d4+2' }, swarm: { n: 'Swarm', c: '1d8+2', d: '1d4+2', bonus: 'pack' } }, ai: e => [(e.t + e.slot) % 2 ? 'swarm' : 'nip'] , tip: 'Swarm hits harder for each other Skitter alive.' },
-  bruiser: { n: 'Toll Bruiser', hp: [28, 32], sp: [2, 4], mv: { hay: { n: 'Haymaker', c: '1d12+3', d: '2d4+5' }, brace: { n: 'Brace', k: 'def', c: '2d6', fx: [['on', 'blk', 7]] } }, ai: e => [e.t % 3 === 0 ? 'brace' : 'hay'], tip: 'One big die: sometimes huge, sometimes a whiff.' },
-  fusekid: { n: 'Fuse Kid', hp: [16, 20], sp: [2, 5], mv: { light: { n: 'Light Fuse', k: 'up', c: '1d6+3', fx: [['on', 'st', 'me', 'spark', 1]] }, toss: { n: 'Throw', c: '2d6', d: '1d6+3', bonus: 'spark' } }, ai: e => [e.t % 3 === 2 ? 'toss' : 'light'], tip: 'Interrupt the fuse or the Throw gets nasty.' },
-  leech: { n: 'Neon Leech', hp: [20, 24], sp: [3, 6], mv: { siphon: { n: 'Siphon', c: '2d6', d: '1d6+3', fx: [['winc', 'heal', 5], ['winc', 'st', 'you', 'jammed', 1]] }, flick: { n: 'Flicker', c: '1d6+4', d: '1d4+4' } }, ai: (e, b) => [(e.t % 3 === 2 || b.rng.chance(0.35)) ? 'flick' : 'siphon'], tip: 'Feeds only when it beats your card. Not every fight is worth taking.' },
+  skitter: { n: 'Scrap Skitter', hp: [14, 17], sp: [4, 7], mv: { nip: { n: 'Nip', c: '1d6+3', d: '1d4+2' }, swarm: { n: 'Swarm', c: '1d8+2', d: '1d4+2', bonus: 'pack' } }, ai: e => [(e.t + e.slot) % 2 ? 'swarm' : 'nip'] , tip: 'Swarm hits harder for each other Skitter alive.' },
+  bruiser: { n: 'Toll Bruiser', hp: [32, 37], sp: [2, 4], mv: { hay: { n: 'Haymaker', c: '1d12+3', d: '2d4+5' }, brace: { n: 'Brace', k: 'def', c: '2d6', fx: [['on', 'blk', 7]] } }, ai: e => [e.t % 3 === 0 ? 'brace' : 'hay'], tip: 'One big die: sometimes huge, sometimes a whiff.' },
+  fusekid: { n: 'Fuse Kid', hp: [18, 23], sp: [2, 5], mv: { light: { n: 'Light Fuse', k: 'up', c: '1d6+3', fx: [['on', 'st', 'me', 'spark', 1]] }, toss: { n: 'Throw', c: '2d6', d: '1d6+3', bonus: 'spark' } }, ai: e => [e.t % 3 === 2 ? 'toss' : 'light'], tip: 'Interrupt the fuse or the Throw gets nasty.' },
+  leech: { n: 'Neon Leech', hp: [23, 28], sp: [3, 6], mv: { siphon: { n: 'Siphon', c: '2d6', d: '1d6+3', fx: [['winc', 'heal', 5], ['winc', 'st', 'you', 'jammed', 1]] }, flick: { n: 'Flicker', c: '1d6+4', d: '1d4+4' } }, ai: (e, b) => [(e.t % 3 === 2 || b.rng.chance(0.35)) ? 'flick' : 'siphon'], tip: 'Feeds only when it beats your card. Not every fight is worth taking.' },
 
-  hound: { n: 'Slag Hound', hp: [30, 35], sp: [4, 8], mv: { snap: { n: 'Snap', c: '2d6', d: '1d6+3' }, bite: { n: 'Burning Bite', c: '2d6+2', d: '1d6+4', fx: [['on', 'st', 'you', 'burn', 3]] } }, ai: e => e.t % 2 ? ['bite'] : ['snap', 'snap'], tip: 'Attacks twice in one turn.' },
-  turret: { n: 'Rivet Turret', hp: [34, 38], sp: [1, 1], mv: { reload: { n: 'Reload', k: 'up', c: '2d6+1', fx: [['on', 'flag', 'loadedgun']] }, shot: { n: 'Locked Shot', d: '2d6+6', tags: ['locked'] }, jamd: { n: 'Dry Fire', c: '1d8+3', d: '1d4+3' } }, ai: e => { if (e.t % 2 === 0) return ['reload']; const ok = e.flag === 'loadedgun'; e.flag = null; return [ok ? 'shot' : 'jamd']; }, tip: 'Beat Reload in a clash and the big shot never comes.' },
-  crane: { n: 'Crane Warden', hp: [52, 58], sp: [1, 4], mv: { press: { n: 'Press', c: '2d8', d: '2d6+2', tags: ['pierce'], fx: [['on', 'st', 'you', 'slow', 1]] }, swing: { n: 'Swing', c: '1d12+4', d: '2d6+5' } }, ai: e => [e.t % 3 ? 'swing' : 'press'], tip: 'Press ignores Block and leaves you Slow.' },
-  nurse: { n: 'Patch Nurse', hp: [26, 30], sp: [2, 5], mv: { over: { n: 'Overtighten', k: 'up', c: '1d8+4', fx: [['on', 'st', 'allies', 'tuned', 1]] }, weld: { n: 'Weld', k: 'up', c: '1d6+5', fx: [['on', 'healally', 10]] }, suture: { n: 'Suture Gun', c: '2d6+1', d: '1d8+3' } }, ai: (e, b) => { const al = b.foes.filter(f => f.hp > 0 && f !== e); if (!al.length) return ['suture']; if (al.some(f => f.hp < f.max / 2)) return ['weld']; return [e.t % 2 ? 'suture' : 'over']; }, tip: 'Heals and tunes its friends. Harmless intents still matter.' },
+  hound: { n: 'Slag Hound', hp: [34, 40], sp: [4, 8], mv: { snap: { n: 'Snap', c: '2d6', d: '1d6+3' }, bite: { n: 'Burning Bite', c: '2d6+2', d: '1d6+4', fx: [['on', 'st', 'you', 'burn', 3]] } }, ai: e => e.t % 2 ? ['bite'] : ['snap', 'snap'], tip: 'Attacks twice in one turn.' },
+  turret: { n: 'Rivet Turret', hp: [39, 44], sp: [1, 1], mv: { reload: { n: 'Reload', k: 'up', c: '2d6+1', fx: [['on', 'flag', 'loadedgun']] }, shot: { n: 'Locked Shot', d: '2d6+6', tags: ['locked'] }, jamd: { n: 'Dry Fire', c: '1d8+3', d: '1d4+3' } }, ai: e => { if (e.t % 2 === 0) return ['reload']; const ok = e.flag === 'loadedgun'; e.flag = null; return [ok ? 'shot' : 'jamd']; }, tip: 'Beat Reload in a clash and the big shot never comes.' },
+  crane: { n: 'Crane Warden', hp: [60, 67], sp: [1, 4], mv: { press: { n: 'Press', c: '2d8', d: '2d6+2', tags: ['pierce'], fx: [['on', 'st', 'you', 'slow', 1]] }, swing: { n: 'Swing', c: '1d12+4', d: '2d6+5' } }, ai: e => [e.t % 3 ? 'swing' : 'press'], tip: 'Press ignores Block and leaves you Slow.' },
+  nurse: { n: 'Patch Nurse', hp: [30, 34], sp: [2, 5], mv: { over: { n: 'Overtighten', k: 'up', c: '1d8+4', fx: [['on', 'st', 'allies', 'tuned', 1]] }, weld: { n: 'Weld', k: 'up', c: '1d6+5', fx: [['on', 'healally', 10]] }, suture: { n: 'Suture Gun', c: '2d6+1', d: '1d8+3' } }, ai: (e, b) => { const al = b.foes.filter(f => f.hp > 0 && f !== e); if (!al.length) return ['suture']; if (al.some(f => f.hp < f.max / 2)) return ['weld']; return [e.t % 2 ? 'suture' : 'over']; }, tip: 'Heals and tunes its friends. Harmless intents still matter.' },
 
-  valet: { n: 'Chip Valet', hp: [45, 50], sp: [3, 6], mv: { palm: { n: 'Palm', c: '2d8+1', d: '1d8+4', fx: [['winc', 'eat']] }, tipm: { n: 'Tip Jar', c: '2d6+3', d: '2d6+3' } }, ai: e => [e.t % 2 ? 'tipm' : 'palm'], tip: 'If Palm beats your card, the card is Exhausted. Do not risk your best one.' },
-  auditor: { n: 'Mirror Auditor', hp: [50, 55], sp: [3, 6], mv: { match: { n: 'Match Stakes', c: '0', d: '2d6+5', tags: ['mirror'] }, ink: { n: 'Red Ink', c: '2d8+2', d: '2d6+2', fx: [['on', 'st', 'you', 'breach', 2]] } }, ai: e => [e.t % 3 === 2 ? 'ink' : 'match'], tip: 'Copies your own dice back at you.' },
-  choir: { n: 'Cinder Choir', hp: [60, 66], sp: [2, 5], mv: { lo: { n: 'Low Note', c: '1d8+4', d: '1d6+1' }, mid: { n: 'Mid Note', c: '2d6+2', d: '1d8+2' }, hi: { n: 'High Note', c: '3d6', d: '2d6+3' } }, ai: () => ['lo', 'mid', 'hi'], tip: 'Three intents, three energy. Choose which ones hurt.' },
-  golem: { n: 'Debt Golem', hp: [75, 82], sp: [1, 3], mv: { collect: { n: 'Collect', c: '2d8+2', d: '2d6+3', bonus: 'interest', fx: [['on', 'st', 'me', 'interest', 2]] } }, ai: () => ['collect'], tip: 'Grows every turn it is left alone. Win a clash to reset its Interest.' },
+  valet: { n: 'Chip Valet', hp: [52, 57], sp: [3, 6], mv: { palm: { n: 'Palm', c: '2d8+1', d: '1d8+4', fx: [['winc', 'eat']] }, tipm: { n: 'Tip Jar', c: '2d6+3', d: '2d6+3' } }, ai: e => [e.t % 2 ? 'tipm' : 'palm'], tip: 'If Palm beats your card, the card is Exhausted. Do not risk your best one.' },
+  auditor: { n: 'Mirror Auditor', hp: [57, 63], sp: [3, 6], mv: { match: { n: 'Match Stakes', c: '0', d: '2d6+5', tags: ['mirror'] }, ink: { n: 'Red Ink', c: '2d8+2', d: '2d6+2', fx: [['on', 'st', 'you', 'breach', 2]] } }, ai: e => [e.t % 3 === 2 ? 'ink' : 'match'], tip: 'Copies your own dice back at you.' },
+  choir: { n: 'Cinder Choir', hp: [69, 76], sp: [2, 5], mv: { lo: { n: 'Low Note', c: '1d8+4', d: '1d6+1' }, mid: { n: 'Mid Note', c: '2d6+2', d: '1d8+2' }, hi: { n: 'High Note', c: '3d6', d: '2d6+3' } }, ai: () => ['lo', 'mid', 'hi'], tip: 'Three intents, three energy. Choose which ones hurt.' },
+  golem: { n: 'Debt Golem', hp: [86, 94], sp: [1, 3], mv: { collect: { n: 'Collect', c: '2d8+2', d: '2d6+3', bonus: 'interest', fx: [['on', 'st', 'me', 'interest', 2]] } }, ai: () => ['collect'], tip: 'Grows every turn it is left alone. Win a clash to reset its Interest.' },
 
-  marla: { n: 'Long-Barrel Marla', elite: 1, hp: [62, 68], sp: [3, 6], mv: { stare: { n: 'Stare Down', k: 'up', c: '2d6', fx: [['on', 'st', 'you', 'jammed', 2]] }, buck: { n: 'Buckshot', c: '1d10+2', d: '1d6+2' }, both: { n: 'Both Barrels', c: '2d8+1', d: '3d4+5' } }, ai: e => [['stare', 'buck'], ['buck', 'buck'], ['both']][e.t % 3], tip: 'Holds a grudge: each clash she loses gives her +1 on every later clash.', grudge: 1 },
-  switchman: { n: 'Switchman-9', elite: 1, hp: [104, 112], sp: [3, 6], mv: { green: { n: 'Green Rail', c: '2d8', d: '2d6+3' }, red: { n: 'Red Rail', c: '2d6', d: '2d6+3', tags: ['low'] }, whistle: { n: 'Whistle', c: '2d6+1', d: '1d8+2', fx: [['on', 'st', 'you', 'jammed', 1]] } }, ai: e => e.t % 2 ? ['red', 'whistle'] : ['green', 'whistle'], tip: 'On Red Rail the lowest clash wins. Being Jammed is suddenly useful.' },
-  under: { n: 'The Understudy', elite: 1, hp: [130, 140], sp: [1, 1], echo: 1, mv: { blank: { n: 'Blank Stare', c: '2d8+1', d: '2d6' } }, ai: () => ['copy'], tip: 'Replays the last two cards you played last turn, +1. End your turn on weak cards. It always matches your Speed, so beat it in a clash first.' },
+  marla: { n: 'Long-Barrel Marla', elite: 1, hp: [71, 78], sp: [3, 6], mv: { stare: { n: 'Stare Down', k: 'up', c: '2d6', fx: [['on', 'st', 'you', 'jammed', 2]] }, buck: { n: 'Buckshot', c: '1d10+2', d: '1d6+2' }, both: { n: 'Both Barrels', c: '2d8+1', d: '3d4+5' } }, ai: e => [['stare', 'buck'], ['buck', 'buck'], ['both']][e.t % 3], tip: 'Holds a grudge: each clash she loses gives her +1 on every later clash.', grudge: 1 },
+  switchman: { n: 'Switchman-9', elite: 1, hp: [120, 129], sp: [3, 6], mv: { green: { n: 'Green Rail', c: '2d8', d: '2d6+3' }, red: { n: 'Red Rail', c: '2d6', d: '2d6+3', tags: ['low'] }, whistle: { n: 'Whistle', c: '2d6+1', d: '1d8+2', fx: [['on', 'st', 'you', 'jammed', 1]] } }, ai: e => e.t % 2 ? ['red', 'whistle'] : ['green', 'whistle'], tip: 'On Red Rail the lowest clash wins. Being Jammed is suddenly useful.' },
+  under: { n: 'The Understudy', elite: 1, hp: [150, 161], sp: [1, 1], echo: 1, mv: { blank: { n: 'Blank Stare', c: '2d8+1', d: '2d6' } }, ai: () => ['copy'], tip: 'Replays the last two cards you played last turn, +1. End your turn on weak cards. It always matches your Speed, so beat it in a clash first.' },
 
-  ampere: { n: 'Auntie Ampere', boss: 1, hp: [112, 112], sp: [3, 6], mv: { draw: { n: 'Draw Current', k: 'up', c: '2d6', fx: [['on', 'st', 'me', 'volt', 2]] }, lash: { n: 'Cable Lash', c: '2d6', d: '1d6+2' }, over: { n: 'Overload', c: '2d8+1', d: '3d4+1', fx: [['on', 'st', 'you', 'burn', 2]] }, veil: { n: 'Veiled Lash', c: '2d6', d: '1d6+2', tags: ['hidden'] }, veilo: { n: 'Veiled Overload', c: '2d8+1', d: '3d4+1', tags: ['hidden'], fx: [['on', 'st', 'you', 'burn', 2]] } }, ai: e => e.phase === 2 ? (e.t % 2 ? ['veil', 'veilo'] : ['lash', 'over']) : [['draw', 'lash'], ['lash', 'lash'], ['over']][e.t % 3], p2: 'The parasol snaps shut. Some of her dice go dark.', tip: 'Keep Draw Current from landing: Overvolt lasts all battle.' },
-  kiln: { n: 'Foreman Kiln', boss: 1, hp: [160, 160], sp: [1, 5], mv: { rain: { n: 'Rivet Rain', c: '1d8+3', d: '1d6' }, stamp: { n: 'Stamp Press', c: '1d20+3', d: '3d6', tags: ['pierce'] }, inspect: { n: 'Inspection', c: '2d6+1', d: '1d8', fx: [['on', 'st', 'you', 'breach', 2]] }, slag: { n: 'Slag Pour', c: '2d8+1', d: '2d6', fx: [['on', 'st', 'you', 'burn', 3]] } }, ai: e => { const a = [['rain', 'rain', 'rain'], ['stamp'], ['inspect', 'rain']][e.t % 3]; return e.phase === 2 ? [...a.slice(0, 2), 'slag'] : a; }, quota: 1, p2: 'The furnace door opens. He is Breached for good, and the slag is coming.', tip: 'Quota: win a clash every turn, or he gains Tuned 1.' },
-  house: { n: 'The House', boss: 1, hp: [225, 225], sp: [4, 7], mv: { deal: { n: 'Deal', c: '2d8+2', d: '2d6+1' }, raise: { n: 'Raise', c: '3d6+2', d: '2d8+3' }, natural: { n: 'Natural', c: '11', d: '3d6+1' }, allin: { n: 'All In', c: '4d6+2', d: '6d6', tags: ['stack'] } }, ai: e => e.phase === 2 ? (e.t % 3 === 2 ? ['allin'] : ['natural', 'deal']) : (e.t % 2 ? ['raise'] : ['deal', 'deal']), table: 1, p2: 'The wheel cracks. No more rules. Only the House.', tip: 'Read the Table Rule before you play.' },
+  ampere: { n: 'Auntie Ampere', boss: 1, hp: [129, 129], sp: [3, 6], mv: { draw: { n: 'Draw Current', k: 'up', c: '2d6', fx: [['on', 'st', 'me', 'volt', 2]] }, lash: { n: 'Cable Lash', c: '2d6', d: '1d6+2' }, over: { n: 'Overload', c: '2d8+1', d: '3d4+1', fx: [['on', 'st', 'you', 'burn', 2]] }, veil: { n: 'Veiled Lash', c: '2d6', d: '1d6+2', tags: ['hidden'] }, veilo: { n: 'Veiled Overload', c: '2d8+1', d: '3d4+1', tags: ['hidden'], fx: [['on', 'st', 'you', 'burn', 2]] } }, ai: e => e.phase === 2 ? (e.t % 2 ? ['veil', 'veilo'] : ['lash', 'over']) : [['draw', 'lash'], ['lash', 'lash'], ['over']][e.t % 3], p2: 'The parasol snaps shut. Some of her dice go dark.', tip: 'Keep Draw Current from landing: Overvolt lasts all battle.' },
+  kiln: { n: 'Foreman Kiln', boss: 1, hp: [184, 184], sp: [1, 5], mv: { rain: { n: 'Rivet Rain', c: '1d8+3', d: '1d6' }, stamp: { n: 'Stamp Press', c: '1d20+3', d: '3d6', tags: ['pierce'] }, inspect: { n: 'Inspection', c: '2d6+1', d: '1d8', fx: [['on', 'st', 'you', 'breach', 2]] }, slag: { n: 'Slag Pour', c: '2d8+1', d: '2d6', fx: [['on', 'st', 'you', 'burn', 3]] } }, ai: e => { const a = [['rain', 'rain', 'rain'], ['stamp'], ['inspect', 'rain']][e.t % 3]; return e.phase === 2 ? [...a.slice(0, 2), 'slag'] : a; }, quota: 1, p2: 'The furnace door opens. He is Breached for good, and the slag is coming.', tip: 'Quota: win a clash every turn, or he gains Tuned 1.' },
+  house: { n: 'The House', boss: 1, hp: [259, 259], sp: [4, 7], mv: { deal: { n: 'Deal', c: '2d8+2', d: '2d6+1' }, raise: { n: 'Raise', c: '3d6+2', d: '2d8+3' }, natural: { n: 'Natural', c: '11', d: '3d6+1' }, allin: { n: 'All In', c: '4d6+2', d: '6d6', tags: ['stack'] } }, ai: e => e.phase === 2 ? (e.t % 3 === 2 ? ['allin'] : ['natural', 'deal']) : (e.t % 2 ? ['raise'] : ['deal', 'deal']), table: 1, p2: 'The wheel cracks. No more rules. Only the House.', tip: 'Read the Table Rule before you play.' },
 };
 const TABLE = {
   open: { n: 'Open Table', t: 'No special rule.' },
@@ -204,7 +204,41 @@ const FLOORS = {
   3: { n: 'The Count Room', sub: 'Nobody has ever won here' },
 };
 const STAKES = {
-  low:  { n: 'Low stakes', t: 'Enemies have 20% less HP and roll −1 on clashes. Good for learning.', hp: 0.8, cl: -1 },
+  low:  { n: 'Low stakes', t: 'Enemies have 20% less HP, roll −1 on clashes and shoot softer. Good for learning.', hp: 0.8, cl: -1 },
   std:  { n: 'Table stakes', t: 'The intended challenge.', hp: 1, cl: 0 },
-  high: { n: 'High stakes', t: 'Enemies have 15% more HP and roll +1 on clashes.', hp: 1.15, cl: 1 },
+  high: { n: 'High stakes', t: 'Enemies have 10% more HP, roll +1 on clashes and shoot harder.', hp: 1.1, cl: 1 },
 };
+
+/* ---------- Out on the floor ----------
+   What you do before a battle carries into it. wear/wearBig: the most HP shooting can take off an enemy (big = elites
+   and bosses). hit: HP one enemy shot costs you on each floor. stun: seconds an enemy stays Staggered. */
+const FIELD = { wear: .25, wearBig: .15, hit: [0, 2, 3, 3], stun: 5, stunBig: 3.5, sweep: 10, drink: 20 };
+/* cd seconds between shots, pw wear per hit, v speed, life seconds in the air, fx what a Staggered enemy starts the battle with */
+const GUNS = {
+  side:    { n: 'Sidearm', t: 'Steady and accurate.', cd: .3, pw: 1, v: 280, life: .8, fx: ['slow', 1], col: '#ffb23e' },
+  scatter: { n: 'Scattergun', t: 'Six pellets at once. Brutal up close, useless far away.', cd: .62, pw: .9, v: 270, life: .3, pel: 6, arc: .62, fx: ['breach', 1], col: '#ff7a2e' },
+  smg:     { n: 'Rattler', t: 'Very fast, not very straight.', cd: .1, pw: .42, v: 310, life: .55, jit: .17, fx: ['jammed', 1], col: '#ffe08a' },
+  rail:    { n: 'Long Rail', t: 'Slow shots that go through everyone in line.', cd: .85, pw: 2.8, v: 520, life: .6, pierce: 1, fx: ['brownout', 1], col: '#8fd8ff' },
+  wasp:    { n: 'Wasp Pistol', t: 'Darts that turn towards the nearest enemy.', cd: .42, pw: 1.2, v: 170, life: 1.5, home: 5, fx: ['virus', 4], col: '#7dff8c' },
+  thump:   { n: 'Thumper', t: 'Grenades that hit everything near where they land.', cd: .85, pw: 2.5, v: 190, life: .85, blast: 34, fx: ['burn', 5], col: '#ff9a3a' },
+};
+/* n fights = lasts that many battles, otherwise it lasts the whole floor */
+const DRINKS = {
+  cola:  { n: 'Volt Cola', t: '+1 Speed for your next 3 battles.', fights: 3, col: '#ffc928' },
+  broth: { n: 'Iron Broth', t: 'Start your next 3 battles with 8 Block.', fights: 3, col: '#4c8dff' },
+  fizz:  { n: 'Lucky Fizz', t: 'Start your next 3 battles with Aim-Assist 2.', fights: 3, col: '#9cf6ff' },
+  mint:  { n: 'Ghost Mint', t: 'Enemies and searchlights on this floor notice you at half the distance.', col: '#2fd66b' },
+  gum:   { n: 'Rocket Gum', t: 'Run 20% faster on this floor, and dash twice as often.', col: '#ff2fa0' },
+};
+/* one contract per floor. rw: what it pays */
+const JOBS = {
+  stagger: { n: 'Knock them loose', t: 'Stagger 5 enemies', goal: 5, rw: 'up' },
+  sweep:   { n: 'Clean sweep', t: 'Stagger every enemy in a room, twice', goal: 2, rw: 'implant' },
+  strike:  { n: 'Ask questions never', t: 'Start 3 battles with a First Strike', goal: 3, rw: 'rare' },
+  shock:   { n: 'Workplace accident', t: 'Catch 4 enemies in barrel blasts or floor shocks', goal: 4, rw: 'rare' },
+  courier: { n: 'Return to sender', t: 'Shoot down the courier drone', goal: 1, rw: 'up' },
+  range:   { n: 'Show-off', t: 'Win silver or better at the shooting range', goal: 1, rw: 'chits', v: 60 },
+  vault:   { n: 'Quiet hands', t: 'Open the laser vault with 2 seals or more', goal: 1, rw: 'chits', v: 60 },
+  secret:  { n: 'Lost and found', t: 'Find the hidden room', goal: 1, rw: 'chits', v: 60 },
+};
+const JOB_PAY = { up: 'Upgrade a card', implant: 'Choose an implant', rare: 'Choose a rare card' };

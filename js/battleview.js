@@ -187,7 +187,7 @@ class BattleView {
       /* the loser's rightmost die shatters and stays on the table as an empty shape */
       case 'clashBreak': {
         const mine = d.who === 'p', q = mine ? this.C.L : this.C.R, left = mine ? d.na : d.nb, x = q.D1[left], px = x ? x.x : q.x, py = x ? x.y : this.C.dy + 18; if (x) x.gone = performance.now() + (this.skip ? 0 : 90); await this.W(90); SFX.play('shatter'); this.shake = 3; this.spark(px, py, q.col, 18, 120);
-        if (left) this.pops.push({ x: px, y: py + 6, t: 0, m: .6, s: '+' + RULE.grit, c: C.yel, sc: 1 }); await this.W(left ? 190 : 130); break;
+        await this.W(left ? 190 : 130); break;
       }
       case 'askReroll': return this.ask(d);
       case 'clashEnd': {

@@ -26,7 +26,7 @@ class Game {
       if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.audio();
       if (this.ui.busy) { if (k === 'Escape' && !this.ui.m2.hidden && $('#res', this.ui.m2)) this.ui.close(2); return; }
       if (this.scene === 'battle') { if (this.bv.key(k)) e.preventDefault(); else if (k === 'Escape') this.ui.settings(true); else if (k === 'c') this.ui.deck(this.run.deck); return; }
-      if (this.scene === 'world') { if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); if (!e.repeat) { if (k === 'e' || k === 'Enter') this.use(); if (k === 'm' || k === 'Tab') this.ui.map(); if (k === 'c') this.ui.deck(this.run.deck); if (k === 'Escape' || k === 'p') this.ui.settings(true); if (k === 'j') { this.mouse = null; this.fireQ = true; } if (k === ' ' || k === 'Shift') this.dashQ = true; } this.keys[k] = true; }
+      if (this.scene === 'world') { if (this.hold && (k === 'Enter' || k === ' ' || k === 'e')) { const n = $('#coach button'); if (n) n.click(); e.preventDefault(); return; } if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); if (!e.repeat) { if (k === 'e' || k === 'Enter') this.use(); if (k === 'm' || k === 'Tab') this.ui.map(); if (k === 'c') this.ui.deck(this.run.deck); if (k === 'Escape' || k === 'p') this.ui.settings(true); if (k === 'j') { this.mouse = null; this.fireQ = true; } if (k === ' ' || k === 'Shift') this.dashQ = true; } this.keys[k] = true; }
     });
     addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys[k] = false; }); addEventListener('blur', () => { this.keys = {}; this.fire = false; });
     addEventListener('pointerdown', e => { this.audio(); if (e.pointerType === 'touch' && !this.touch) { this.touch = true; document.body.classList.add('touch'); } else if (e.pointerType === 'mouse' && this.touch && !matchMedia('(pointer: coarse)').matches) { this.touch = false; document.body.classList.remove('touch'); } }, true);
@@ -41,7 +41,7 @@ class Game {
   loop(now) {
     const dt = clamp((now - this.last) / 1000, 0, .05); this.last = now; this.t += dt; const g = this.c; g.setTransform(HD, 0, 0, HD, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false;
     try {
-      if (this.scene === 'title') this.drawTitle(g, dt); else if (this.scene === 'world' && this.world) { if (!this.ui.busy && !this.trans && !this.world.busy) this.world.update(dt, this.input()); this.world.draw(g, this.vw, this.vh, this.touch); this.prompt(); this.mt = (this.mt || 0) - dt; if (this.mt <= 0) { this.mt = .25; this.world.minimap($('#mini')); } } else if (this.scene === 'battle' && this.bv.live) this.bv.draw(g, dt);
+      if (this.scene === 'title') this.drawTitle(g, dt); else if (this.scene === 'world' && this.world) { if (!this.ui.busy && !this.trans && !this.world.busy && !this.hold) this.world.update(dt, this.input()); this.world.draw(g, this.vw, this.vh, this.touch); this.prompt(); this.mt = (this.mt || 0) - dt; if (this.mt <= 0) { this.mt = .25; this.world.minimap($('#mini')); } } else if (this.scene === 'battle' && this.bv.live) this.bv.draw(g, dt);
       if (this.trans) this.drawTrans(g, now);
     } catch (e) { console.error(e); }
     requestAnimationFrame(t => this.loop(t));
@@ -67,22 +67,27 @@ class Game {
   }
 
   /* ----- runs ----- */
-  toTitle() { if (this.bv.live) this.bv.close(); this.battle = null; this.run = null; this.world = null; this.setScene('title'); this.ui.coach(null); this.ui.hud(); this.ui.title(); SFX.setMode('explore'); }
-  newRun(hero, stakes, seed) { const H = HEROES[hero]; this.run = { v: 1, seed: seed || Math.floor(Math.random() * 1e9) + 1, hero, stakes, hp: H.hp, max: H.hp, deck: H.deck.map(id => ({ id })), relics: [H.relic], stims: ['patch'], chits: 40, floor: 1, rooms: {}, at: 0, remCost: 55, ev: [], stats: { fights: 0, clash: 0, win: 0, dealt: 0 } }; this.rng = new RNG(this.run.seed ^ 0x5bd1e995); this.enterFloor(); }
+  toTitle() { this.hold = false; if (this.bv.live) this.bv.close(); this.battle = null; this.run = null; this.world = null; this.setScene('title'); this.ui.coach(null); this.ui.hud(); this.ui.title(); SFX.setMode('explore'); }
+  newRun(hero, stakes, seed) { const H = HEROES[hero]; this.run = { v: 1, seed: seed || Math.floor(Math.random() * 1e9) + 1, hero, stakes, hp: H.hp, max: H.hp, deck: H.deck.map(id => ({ id })), relics: [H.relic], stims: ['patch'], chits: 40, floor: 1, rooms: {}, at: 0, mv: 2, gun: 'side', drinks: {}, job: null, cour: 0, remCost: 55, ev: [], stats: { fights: 0, clash: 0, win: 0, dealt: 0 } }; this.rng = new RNG(this.run.seed ^ 0x5bd1e995); this.enterFloor(); }
   peek() { const s = store.get(SAVE); return s && s.v === 1 && HEROES[s.hero] && FLOORS[s.floor] && Array.isArray(s.deck) && s.deck.every(c => CARDS[c.id]) ? s : null; }
-  load() { const s = this.peek(); if (!s) return; this.run = s; this.rng = new RNG(1); this.rng.s = s.rs || s.seed; this.enterFloor(true); }
+  load() { const s = this.peek(); if (!s) return; this.run = s; if (s.mv !== 2) Object.assign(s, { mv: 2, rooms: {}, at: 0, gun: 'side', drinks: {}, job: null, cour: 0 }); /* floors gained rooms: older runs restart their floor */ this.rng = new RNG(1); this.rng.s = s.rs || s.seed; this.enterFloor(true); }
   saveRng() { if (this.run) this.run.rs = this.rng.s; }
   save() { const r = this.run, w = this.world; if (!r || !w) return; this.saveRng(); for (const q of w.rooms) if (q.seen || Object.keys(q.used).length) r.rooms[q.i] = { seen: q.seen, clear: q.clear, used: q.used }; if (w.room && w.room.clear) r.at = w.room.i; store.set(SAVE, r); }
   clearSave() { store.del(SAVE); }
-  enterFloor(loaded) { $('#title').hidden = true; if (!loaded) { this.run.rooms = {}; this.run.at = 0; if (this.run.curse !== this.run.floor) this.run.curse = 0; } this.world = new World(this); this.setScene('world'); this.ui.hud(); this.save(); SFX.setMode('explore'); this.banner(`Floor ${this.run.floor}: ${FLOORS[this.run.floor].n}`, FLOORS[this.run.floor].sub); if (!this.opt.tut.move) { this.opt.tut.move = 1; this.saveOpt(); this.ui.coach(this.touch ? 'Drag anywhere to walk. Find the glowing gates: every fight room holds a clash.' : '<b>WASD</b> to walk, <b>mouse</b> to shoot, <b>Space</b> to dash. Every fight room holds a clash.'); } }
+  enterFloor(loaded) { $('#title').hidden = true; if (!loaded) { this.run.rooms = {}; this.run.at = 0; if (this.run.curse !== this.run.floor) this.run.curse = 0; this.run.job = null; for (const k in this.run.drinks) if (!DRINKS[k].fights) delete this.run.drinks[k]; } this.world = new World(this); this.setScene('world'); this.ui.hud(); this.save(); SFX.setMode('explore'); this.banner(`Floor ${this.run.floor}: ${FLOORS[this.run.floor].n}`, FLOORS[this.run.floor].sub); if (!this.opt.tut.move) { this.opt.tut.move = 1; this.saveOpt(); this.ui.coach(this.touch ? 'Drag anywhere to walk. The <b>board</b> has a contract for this floor and the <b>machine</b> sells drinks.' : '<b>WASD</b> to walk, <b>mouse</b> to shoot, <b>Space</b> to dash, <b>E</b> to use. The <b>board</b> has a contract for this floor and the <b>machine</b> sells drinks.'); } }
   banner(a, b) { const n = $('#banner'); n.innerHTML = `<b>${a}</b><span>${b || ''}</span>`; n.hidden = false; n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; clearTimeout(this.bt); this.bt = setTimeout(() => n.hidden = true, 2600); }
   toast(t, c) { this.ui.toast(t, c); }
-  roomSeen(r) { if (r.type === 'shop') this.banner('Mags Halfprice', 'Buy, sell, haggle'); if (r.type === 'rest') this.banner('Med station', 'Heal up or tune a card'); if (r.type === 'secret') this.banner('Hidden room', 'Nobody has dusted here in years'); if (r.clear) this.save(); }
-  roomLocked(r) { if (r.type === 'elite' || r.type === 'boss') this.banner(ENEMIES[r.group[0]].n, r.type === 'boss' ? 'Boss' : 'Elite'); }
-  crateLoot(e) { const v = this.rng.next(); if (v < .34) { const n = this.rng.int(2, 5); this.chits(n, true); this.world.text(e.x, e.y - 14, '+' + n, C.yel); } else if (v < .44) { this.heal(3); this.world.text(e.x, e.y - 14, '+3', C.grn); } else if (v < .47 && this.run.stims.length < 3) this.addStim(); }
+  roomSeen(r) { const B = { shop: ['Mags Halfprice', 'Buy, sell, haggle'], rest: ['Med station', 'Heal up or tune a card'], secret: ['Hidden room', 'Nobody has dusted here in years'], vault: ['Laser vault', 'Step on three pads, then open the case. Every shock breaks a seal'], range: ['Shooting range', 'Twenty seconds, real prizes'] }[r.type]; if (B) this.banner(...B); if (r.type === 'secret') this.job('secret'); if (r.clear) this.save(); }
+  roomLocked(r) { if (r.type === 'elite' || r.type === 'boss') this.banner(ENEMIES[r.group[0]].n, r.type === 'boss' ? 'Boss' : 'Elite'); else this.floorTip('fight'); }
+  /* one-time hints on the floor; the room waits until you have read them */
+  floorTip(k) { const T1 = this.opt.tut, id = 'f_' + k; if (T1.done || T1[id]) return; T1[id] = 1; this.saveOpt(); this.hold = true; this.keys = {}; this.fire = false; this.ui.coach({
+    fight: `They have not seen you yet. Keep out of the <b>searchlight</b> and <b>dash into one</b> for a First Strike. Or <b>shoot</b> to wear them down, and dodge what comes back: dashing goes straight through shots.`,
+    down: `<b>Staggered!</b> It starts the battle with less HP and <b>${this.gunFx()}</b>. Dash into it now for a First Strike, or work on the others first.`,
+    cour: `Follow the <b>blue arrow</b>. The drone only crosses rooms you have cleared, and it leaves after a while. Bring it down for its parcel.` }[k], () => { this.hold = false; }); }
+  gunFx(id = this.run.gun) { const [k, n] = (GUNS[id] || GUNS.side).fx; return `${STATUS[k].n} ${n}`; }
   chits(n, quiet) { if (this.run.relics.includes('skimmer')) n = Math.round(n * 1.25); this.run.chits += n; SFX.play('coin'); if (!quiet) this.toast(`+${n} chits`, C.yel); this.ui.hud(); return n; }
   heal(n) { const r = this.run, d = Math.min(n, r.max - r.hp); r.hp += d; if (d > 0) { SFX.play('heal'); this.ui.hud(); } return d; }
-  fieldHurt(n) { const r = this.run; r.hp = Math.max(1, r.hp - n); SFX.play('hit'); this.toast(`−${n} HP`, C.red3); this.ui.hud(); if (this.world) this.world.shakeT = .2; }
+  fieldHurt(n, quiet) { const r = this.run; r.hp = Math.max(1, r.hp - n); SFX.play('hit'); if (!quiet) this.toast(`−${n} HP`, C.red3); this.ui.hud(); if (this.world) this.world.shakeT = .2; }
   relicPool(boss) { return this.rng.shuffle(Object.keys(RELICS).filter(k => !RELICS[k].hero && !!RELICS[k].boss === !!boss && !this.run.relics.includes(k))); }
   addRelic(id) { if (!id) { this.chits(80); return; } this.run.relics.push(id); if (id === 'marrow') { this.run.max += 20; this.run.hp += 20; } SFX.play('loot'); this.toast(`Implant: ${RELICS[id].n}`, C.yel); this.ui.hud(); }
   addStim() { const id = this.rng.pick(Object.keys(STIMS)); if (this.run.stims.length < 3) { this.run.stims.push(id); this.toast(`Stim: ${STIMS[id].n}`); SFX.play('loot'); this.ui.hud(); } }
@@ -90,35 +95,71 @@ class Game {
   async upgrade() { const c = await this.ui.pickCard(this.run.deck, { t: 'Upgrade a card', ok: 'Upgrade', up: true, filter: c => !c.up }); if (c) { c.up = 1; SFX.play('crit'); this.toast(`${cardName(c)} upgraded`, C.grn); } return c; }
   offer(n, good, only) { const A = { tavi: ['needle', 'lash', 'nanite', 'drones', 'storm', 'sharpen', 'syncstr', 'shrapnel', 'hive'], brickell: ['riot', 'riposte', 'counter', 'holdline', 'firewall', 'charge', 'shrapnel', 'bunker'], ansel: ['rail', 'snap', 'gyro', 'magnum', 'killshot', 'loaded', 'deadeye', 'double', 'cutdeck'] }[this.run.hero], o = []; for (let g = 0; o.length < n && g < 200; g++) { const ra = only || +this.rng.weighted(good ? { 1: 42, 2: 42, 3: 16 } : { 1: 62, 2: 31, 3: 7 }); let p = Object.keys(CARDS).filter(k => CARDS[k].ra === ra && !o.some(x => x.id === k)); if (this.rng.chance(.3)) { const q = p.filter(k => A.includes(k)); if (q.length) p = q; } if (p.length) { const c = { id: this.rng.pick(p) }; if (this.rng.chance([0, 0, .12, .25][this.run.floor])) c.up = 1; o.push(c); } } return o; }
 
+  /* ----- contracts: one per floor, paid as soon as you are somewhere safe ----- */
+  job(k, n = 1) { const j = this.run && this.run.job; if (!j || j.id !== k || j.done) return; j.n = Math.min(JOBS[k].goal, j.n + n); if (j.n >= JOBS[k].goal) { j.done = 1; SFX.play('win'); this.toast('Contract complete', C.grn3); } this.ui.hud(); }
+  jobPay(id) { const J = JOBS[id]; return J.rw === 'chits' ? `${J.v} chits` : JOB_PAY[J.rw]; }
+  async payJob() {
+    const j = this.run.job, w = this.world; if (!j || !j.done || j.paid || w.locked || w.rg || this.using || this.ui.busy || this.scene !== 'world' || this.trans) return; j.paid = 1; this.using = true; this.keys = {}; this.fire = false; const J = JOBS[j.id];
+    try { if (J.rw === 'chits') this.chits(J.v); if (J.rw === 'up') await this.upgrade(); const o = { title: 'Contract paid', sub: `${J.n}. Somebody up there is pleased.` }; if (J.rw === 'implant') await this.ui.reward({ ...o, relics: this.relicPool().slice(0, 2) }); if (J.rw === 'rare') await this.ui.reward({ ...o, cards: this.offer(3, true, 3) }); if (this.run) { this.ui.hud(); this.save(); } } finally { this.using = false; }
+  }
+  async takeJob(r) {
+    const run = this.run, O = r.used.jobs || (r.used.jobs = this.rng.shuffle(Object.keys(JOBS)).slice(0, 3)); this.saveRng();
+    const i = await this.ui.choose({ t: 'Contract board', img: spriteURL('board'), p: 'One contract per floor. You are paid the moment the job is done.', o: [...O.map(k => ({ l: `${JOBS[k].n}: ${this.jobPay(k)}`, s: JOBS[k].t + '.' })), { l: 'Not now' }] });
+    if (i < 3) { r.used.board = 1; run.job = { id: O[i], n: 0 }; if (O[i] === 'secret' && this.world.rooms.some(q => q.type === 'secret' && q.seen)) this.job('secret'); if (O[i] === 'courier' && run.cour === run.floor) run.cour = 0; SFX.play('loot'); this.ui.hud(); }
+  }
+  async drinks(r) {
+    const run = this.run, S = r.used.stock || (r.used.stock = this.rng.shuffle(Object.keys(DRINKS)).slice(0, 3)); this.saveRng();
+    for (;;) { const i = await this.ui.choose({ t: 'Drinks machine', img: spriteURL('vend'), p: `Everything is ${FIELD.drink} chits and nothing is in date. You have <b>${run.chits}</b> chits.`, o: [...S.map(k => ({ l: DRINKS[k].n, s: DRINKS[k].t + (run.drinks[k] ? ' You already have one going.' : ''), off: run.chits < FIELD.drink || !!run.drinks[k] })), { l: 'Leave' }] }); if (i >= S.length) return; run.chits -= FIELD.drink; run.drinks[S[i]] = DRINKS[S[i]].fights || 1; SFX.play('coin'); this.ui.hud(); }
+  }
+  async guns(e) {
+    const run = this.run, u = e.room.used, all = Object.keys(GUNS).filter(k => k !== 'side'); if (!u.gunId) { const L = new RNG(run.seed + run.floor * 71).shuffle(all.slice()).filter(k => k !== run.gun); u.gunId = L[e.slot || 0]; } const line = k => `${GUNS[k].t} Staggered enemies start the battle with ${this.gunFx(k)}.`;
+    const i = await this.ui.choose({ t: 'Gun case', img: spriteURL(gunSprite(u.gunId, run.hero)), cls: 'guns', p: `You are carrying the <b>${GUNS[run.gun].n}</b>. ${line(run.gun)}`, o: [{ l: `Take the ${GUNS[u.gunId].n}`, s: line(u.gunId) }, { l: `Keep the ${GUNS[run.gun].n}` }] }); if (i === 0) { [run.gun, u.gunId] = [u.gunId, run.gun]; SFX.play('loot'); this.toast(GUNS[run.gun].n, GUNS[run.gun].col); this.ui.hud(); }
+  }
+  /* what the case holds depends on how many seals you kept */
+  async openVault(r) {
+    const n = this.world.seals(r); r.used.vault = 1; SFX.play('crate'); if (n >= 2) this.job('vault');
+    if (n === 3) await this.ui.reward({ title: 'Vault case', sub: 'Three seals intact. Take the implant you like best.', relics: this.relicPool().slice(0, 3) }); else if (n === 2) await this.ui.reward({ title: 'Vault case', sub: 'Two seals held. The good shelf is still open.', cards: this.offer(3, true).map(c => ({ ...c, up: 1 })) }); else { this.chits(n ? 35 : 12); if (n) this.addStim(); else this.toast('The lock melted most of it'); }
+  }
+  async rangeDone(r, score) {
+    this.using = true; this.keys = {}; this.fire = false; try {
+      const t = RANGE.tiers.filter(v => score >= v).length, N = ['No prize', 'Bronze', 'Silver', 'Gold'][t], u = r.used; if (t > 1) this.job('range'); u.tries = (u.tries || 0) + 1; const more = t < 3 && u.tries < 3, i = await this.ui.choose({ t: `${score} points: ${N}`, img: spriteURL(t > 2 ? 'target_gold' : 'target'), p: `Bronze ${RANGE.tiers[0]}, silver ${RANGE.tiers[1]}, gold ${RANGE.tiers[2]}.`, o: [{ l: t ? 'Take the prize' : 'Walk away', s: ['', '20 chits.', '30 chits and a stim.', 'Choose one of three better cards, and 30 chits.'][t] }, ...(more ? [{ l: 'Go again', s: `15 chits.${t ? ' You give this prize back.' : ''}`, off: this.run.chits < 15 }] : [])] });
+      if (i === 1) { this.run.chits -= 15; this.ui.hud(); this.world.startRange(r); return; } u.range = 1; if (t) this.chits([0, 20, 30, 30][t]); if (t === 2) this.addStim(); if (t === 3) await this.ui.reward({ title: 'Gold at the range', sub: 'The booth hands you the case it keeps under the counter.', cards: this.offer(3, true) }); this.save();
+    } finally { this.using = false; }
+  }
+  async courierDown() { this.using = true; this.keys = {}; this.fire = false; try { await sleep(700); while (this.ui.busy) await sleep(100); if (!this.run || this.scene !== 'world') return; await this.ui.reward({ title: 'Undelivered parcel', sub: 'Addressed to the House. Finders keepers.', cards: this.offer(3, true) }); this.save(); } finally { this.using = false; } }
+
   async use() {
     const w = this.world, e = w && w.near; if (!e || this.ui.busy || this.using || this.scene !== 'world') return; this.using = true; const r = e.room, mark = () => { r.used[e.use] = 1; }; this.keys = {}; this.fire = false;
     try {
+      if (e.use === 'vault' && w.padsOn(r) < 3) { SFX.play('bad'); this.toast(`Step on all three pads first (${w.padsOn(r)}/3)`); return; }
       if (e.use === 'implant') { mark(); SFX.play('crate'); const o = this.relicPool().slice(0, 2); await this.ui.reward({ title: 'Implant case', sub: 'Cold storage, still sealed. Take one.', relics: o.length ? o : null }); }
       else if (e.use === 'secret') { mark(); SFX.play('crate'); this.chits(45); if (this.rng.chance(.3)) this.addRelic(this.relicPool()[0]); else this.addStim(); }
       else if (e.use === 'event') { let id = r.used.id; if (!id) { const p = Object.keys(EVENTS).filter(k => !this.run.ev.includes(k)); id = r.used.id = this.rng.pick(p); this.run.ev.push(id); } mark(); await EVENTS[id].run(this, spriteURL('eventbox')); }
       else if (e.use === 'terminal') { if (await runTerminal(this, r, spriteURL('terminal'))) mark(); }
       else if (e.use === 'rest') { const n = Math.round(this.run.max * .35), i = await this.ui.choose({ t: 'Med station', img: spriteURL('station'), p: 'One charge left. The boss is close.', o: [{ l: 'Patch up', s: `Heal ${n} HP (now ${this.run.hp}/${this.run.max}).` }, { l: 'Tune a card', s: 'Upgrade one card for good.', off: !this.run.deck.some(c => !c.up) }, { l: 'Not yet' }] }); if (i === 0) { this.heal(n); mark(); } if (i === 1 && await this.upgrade()) mark(); }
       else if (e.use === 'shop') await this.ui.shop(r);
-      else if (e.use === 'lift') { const m = Math.round((this.run.max - this.run.hp) * .7); this.saveRng(); await this.wipe(() => { this.run.floor++; this.run.hp += m; this.enterFloor(); }); if (m) this.toast(`Rested in the lift: +${m} HP`, C.grn); }
+      else if (e.use === 'board') await this.takeJob(r); else if (e.use === 'vend') await this.drinks(r); else if (e.use === 'gun') await this.guns(e); else if (e.use === 'vault') await this.openVault(r);
+      else if (e.use === 'range') { if (w.rg) return; const i = await this.ui.choose({ t: 'Shooting range', img: spriteURL('booth'), p: 'Targets pop up all round the room for twenty seconds.', o: [{ l: 'Play', s: `Red is 1 point, gold is 3. Hitting a crossed-out sign costs 2. Silver needs ${RANGE.tiers[1]}, gold needs ${RANGE.tiers[2]}.` }, { l: 'Not now' }] }); if (i === 0) w.startRange(r); }
+      else if (e.use === 'lift') { const m = Math.round((this.run.max - this.run.hp) * .7); this.saveRng(); w.grab(); await this.wipe(() => { this.run.floor++; this.run.hp += m; this.enterFloor(); }); if (m) this.toast(`Rested in the lift: +${m} HP`, C.grn); }
       if (this.run) { this.ui.hud(); this.save(); }
     } finally { this.using = false; }
   }
 
   /* ----- battles ----- */
-  startFight(room, foe, how) { const g = room.group.slice(), i = g.indexOf(foe.id); if (i > 0) { g.splice(i, 1); g.unshift(foe.id); } this.saveRng(); this.keys = {}; this.fire = false; SFX.play('enc'); this.world.text(foe.x, foe.y - 34, '!', C.red3); this.fight(g, how, room).catch(e => console.error(e)); }
+  startFight(room, foe, how) { const w = this.world, L = w.foes.filter(f => f.room === room).sort((a, b) => (b === foe) - (a === foe)); this.saveRng(); this.keys = {}; this.fire = false; SFX.play('enc'); w.text(foe.x, foe.y - 34, '!', C.red3); if (how === 'strike') this.job('strike'); this.fight(L.map(f => f.id), how, room, 0, L.map(f => w.prep(f))).catch(e => console.error(e)); }
   async sideFight(group, foeClash) { const ok = await this.fight(group, 'normal', null, foeClash); return ok; }
-  async fight(group, how, room, foeClash = 0) {
-    const r = this.run, type = room ? room.type : 'norm', boss = type === 'boss', hack = r.hack > 0; let b; if (hack) r.hack--; const hpMul = this.pendingHp || 1; this.pendingHp = 0;
-    await this.wipe(() => { b = this.battle = new Battle(r, { group, start: how, rng: new RNG(this.rng.int(1, 2e9)), io: (t, d) => this.bv.live && this.battle === b ? this.bv.on(t, d) : Promise.resolve(false), foeClash: foeClash - (hack ? 1 : 0), hpMul }); this.ui.coach(null); this.setScene('battle'); this.bv.open(b, r.floor); this.ui.hud(); SFX.setMode(boss ? 'boss' : 'battle'); });
+  async fight(group, how, room, foeClash = 0, prep = null) {
+    const r = this.run, type = room ? room.type : 'norm', boss = type === 'boss', hack = r.hack > 0; let b; if (hack) r.hack--;
+    await this.wipe(() => { b = this.battle = new Battle(r, { group, start: how, rng: new RNG(this.rng.int(1, 2e9)), io: (t, d) => this.bv.live && this.battle === b ? this.bv.on(t, d) : Promise.resolve(false), foeClash: foeClash - (hack ? 1 : 0), prep }); this.ui.coach(null); this.setScene('battle'); this.bv.open(b, r.floor); this.ui.hud(); SFX.setMode(boss ? 'boss' : 'battle'); });
     const end = new Promise(res => { const iv = setInterval(() => { if (this.battle !== b) { clearInterval(iv); res(null); } else if (b.over && !this.bv.ending) { clearInterval(iv); setTimeout(() => res(b.over), b.over === 'win' ? 1300 : 1200); } }, 60); }); b.busy = true; await b.begin(); b.busy = false; if (this.battle !== b) return false; await b.io('idle');
     const res = await end; if (!res || this.battle !== b) return false; r.hp = Math.max(0, b.p.hp); r.stats.clash += b.stats.clash; r.stats.win += b.stats.win; r.stats.dealt += b.stats.dealt; this.ui.coach(null);
     if (res === 'lose') { this.clearSave(); SFX.setMode(null); this.ui.end(false); return false; }
-    r.stats.fights++; const last = boss && r.floor === 3; await this.wipe(() => { this.bv.close(); this.battle = null; this.setScene('world'); if (room) this.world.cleared(room); else this.world.p.safe = 1; this.ui.hud(); SFX.setMode('explore'); });
+    r.stats.fights++; const last = boss && r.floor === 3; await this.wipe(() => { this.bv.close(); this.battle = null; this.setScene('world'); for (const k in r.drinks) if (DRINKS[k].fights && --r.drinks[k] <= 0) delete r.drinks[k]; if (room) this.world.cleared(room); else this.world.p.safe = 1; this.ui.hud(); SFX.setMode('explore'); });
     if (last) { this.clearSave(); SFX.play('crit'); this.ui.end(true); return true; }
-    const el8 = type === 'elite', n = this.chits(boss ? 60 : el8 ? 35 : this.rng.int(13, 19), true), h = this.heal(4 + (r.relics.includes('kidney') ? 4 : 0)); if (!boss && this.rng.chance(el8 ? .6 : .28)) this.addStim();
-    const w = b.stats, sub = `+${n} chits${h ? `, +${h} HP` : ''}. You won ${w.win} of ${w.clash} clash${w.clash === 1 ? '' : 'es'}.`;
+    const el8 = type === 'elite', sweep = room && room.sweep ? FIELD.sweep : 0, n = this.chits((boss ? 60 : el8 ? 35 : this.rng.int(13, 19)) + sweep, true), h = this.heal(4 + (r.relics.includes('kidney') ? 4 : 0)); if (!boss && this.rng.chance(el8 ? .6 : .28)) this.addStim();
+    const w = b.stats, sub = `+${n} chits${sweep ? ' (all enemies Staggered)' : ''}${h ? `, +${h} HP` : ''}. You won ${w.win} of ${w.clash} clash${w.clash === 1 ? '' : 'es'}.`;
     await this.ui.reward({ title: boss ? `${ENEMIES[group[0]].n} is out` : el8 ? `${ENEMIES[group[0]].n} folds` : 'Room cleared', sub, cards: this.offer(3, boss || el8, boss ? 3 : 0), relics: boss ? [...this.relicPool(true).slice(0, 2), ...this.relicPool().slice(0, 1)] : el8 ? this.relicPool().slice(0, 2) : null });
-    if (boss) { await this.upgrade(); this.toast('The lift is open'); } this.save(); return true;
+    if (boss) { await this.upgrade(); this.toast('The lift is open'); } if (room && !boss && this.world.rooms.filter(q => q.fight && q.clear).length > 1) this.world.callCourier(); this.save(); return true;
   }
   /* first-battle hints */
   tut(k, b) {

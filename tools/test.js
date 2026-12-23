@@ -2,8 +2,8 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const src = ['util', 'data', 'battle'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const ctx = { console, setTimeout, Math, Promise }; vm.createContext(ctx);
-vm.runInContext(src + '\nthis.G={RNG,Battle,CARDS,ENEMIES,GROUPS,HEROES,RELICS,STATUS,TAGS,cardDef,cardText,dMin,dMax,dAvg};', ctx);
-const { RNG, Battle, CARDS, ENEMIES, GROUPS, HEROES, RELICS, STATUS, cardDef, cardText, dMin, dMax } = ctx.G;
+vm.runInContext(src + '\nthis.G={RNG,Battle,CARDS,ENEMIES,GROUPS,HEROES,RELICS,STATUS,TAGS,GUNS,DRINKS,JOBS,FIELD,cardDef,cardText,dMin,dMax,dAvg};', ctx);
+const { RNG, Battle, CARDS, ENEMIES, GROUPS, HEROES, RELICS, STATUS, GUNS, DRINKS, JOBS, FIELD, cardDef, cardText, dMin, dMax } = ctx.G;
 const mk = hero => ({ hp: HEROES[hero].hp, max: HEROES[hero].hp, deck: HEROES[hero].deck.map(id => ({ id })), relics: [HEROES[hero].relic], floor: 1, stakes: 'std' });
 
 // every card, base and upgraded, has valid dice and readable text
@@ -11,6 +11,10 @@ for (const id in CARDS) for (const up of [0, 1]) { const c = { id, up }, d = car
 // every enemy named in a group exists, and every starting deck and implant is real
 for (const f in GROUPS) for (const k in GROUPS[f]) for (const g of GROUPS[f][k]) for (const id of [].concat(g)) assert(ENEMIES[id], id);
 for (const h in HEROES) { assert(RELICS[HEROES[h].relic]); HEROES[h].deck.forEach(id => assert(CARDS[id], id)); }
+
+// every gun leaves a real effect, every drink and contract has text, and every enemy has a shootout pattern
+for (const k in GUNS) { const f = GUNS[k].fx; assert(GUNS[k].n && GUNS[k].t && STATUS[f[0]] && f[1] > 0, k + ' gun'); } for (const k in DRINKS) assert(DRINKS[k].n && DRINKS[k].t, k); for (const k in JOBS) assert(JOBS[k].t && JOBS[k].n, k);
+{ const s = fs.readFileSync(path.join(__dirname, '../js/field.js'), 'utf8'), m = s.slice(s.indexOf('const FOE_MAP'), s.indexOf('};', s.indexOf('const FOE_MAP'))); for (const e in ENEMIES) assert(new RegExp('\\b' + e + ':').test(m), e + ' has no entry in FOE_MAP'); }
 
 // speed ranges are sane, and a stopped enemy can always be reached by someone slower than it was
 for (const h in HEROES) assert(HEROES[h].sp[0] <= HEROES[h].sp[1], h + ' speed'); for (const e in ENEMIES) assert(ENEMIES[e].sp && ENEMIES[e].sp[0] <= ENEMIES[e].sp[1], e + ' speed');
@@ -47,5 +51,7 @@ const card = (b, id) => { const c = { id }; b.hand.push(c); b.p.energy = 9; retu
     const did = await b.play(c, { foe: e }); assert.strictEqual(did, fast); fast ? ok++ : no++; if (!fast) { assert.strictEqual(e.hp, hp); assert(b.hand.includes(c)); assert(await b.play(c, { foe: e, intent: e.intents[0] })); }
   }
   assert(ok > 40 && no > 40, 'speed never mattered'); { const b = await start('brickell', ['hound'], async () => false); b.p.spd = 4; b.foes[0].spd = 4; assert(!b.canOpen(b.foes[0]), 'a tie is not faster'); b.foes[0].knock = 1; assert(b.canOpen(b.foes[0])); }
+  // what the shootout did carries into the battle
+  { const go = async prep => { const b = new Battle(mk('tavi'), { group: ['bruiser'], start: 'normal', rng: new RNG(5), io: async () => false, prep }); await b.begin(); return b.foes[0]; }, a = await go(null), w = await go([{ cut: FIELD.wear, fx: ['burn', 5] }]); assert.strictEqual(a.max, w.max); assert(Math.abs(w.hp - a.hp * (1 - FIELD.wear)) <= 1, 'wear'); assert.strictEqual(w.st.burn, 5); }
   console.log(`ok: ${Object.keys(CARDS).length} cards, ${Object.keys(ENEMIES).length} enemies. Shown odds within ${(worst * 100).toFixed(1)} points and shown penalty within ${(off * 100).toFixed(1)} points of ${n} real clashes (${pairs} match-ups). Breaking dice and speed rules hold.`);
 })().catch(e => { console.error(e.stack); process.exit(1); });

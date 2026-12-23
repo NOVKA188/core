@@ -1,7 +1,9 @@
 'use strict';
-/* Exploration: floor generation, tile baking, movement, awareness, shooting. */
+/* Exploration: floor generation, tile baking, movement, drawing. js/field.js adds what happens in the rooms. */
 const T = 16, CW = 24, CH = 20, GW = 5, GH = 4;
-const ROOM_ICON = { start: '', fight: '', elite: 'elite', boss: 'boss', shop: 'shop', event: 'event', chest: 'chest', rest: 'rest', secret: 'secret' };
+const ROOM_ICON = { start: '', fight: '', elite: 'elite', boss: 'boss', shop: 'shop', event: 'event', chest: 'chest', rest: 'rest', secret: 'secret', vault: 'vault', range: 'range' };
+
+const DEAD_END = ['chest', 'vault', 'range'];                    // nothing else is built off these
 
 function planFloor(rng) {
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -13,9 +15,9 @@ function planFloor(rng) {
     for (const t of ['easy', 'norm', 'norm', 'elite', 'rest', 'boss']) { const f = free(cur); if (!f.length) { ok = false; break; } const [x, y] = rng.pick(f); cur = add(x, y, t, cur); }
     if (!ok) continue;
     const spine = rooms.slice(1, 5);
-    for (const t of ['chest', 'shop', 'event', 'norm', 'event']) { const c = rng.shuffle([...spine, ...rooms.slice(7)].filter(r => r.type !== 'chest' && free(r).length)); if (!c.length) { ok = false; break; } const [x, y] = rng.pick(free(c[0])); add(x, y, t, c[0]); }
+    for (const t of ['chest', 'shop', 'event', 'norm', 'event', 'range', 'vault']) { const c = rng.shuffle([...spine, ...rooms.slice(7)].filter(r => !DEAD_END.includes(r.type) && free(r).length)); if (!c.length) { ok = false; break; } const [x, y] = rng.pick(free(c[0])); add(x, y, t, c[0]); }
     if (!ok) continue;
-    const c = rng.shuffle(rooms.filter(r => !['boss', 'secret', 'start'].includes(r.type) && free(r).length)); if (!c.length) continue;
+    const c = rng.shuffle(rooms.filter(r => !['boss', 'secret', 'start', 'vault', 'range'].includes(r.type) && free(r).length)); if (!c.length) continue;
     const [x, y] = rng.pick(free(c[0])); add(x, y, 'secret', c[0]);
     return rooms;
   }
@@ -28,7 +30,7 @@ class World {
     this.th = THEME[run.floor]; this.W = GW * CW; this.H = GH * CH; this.t = new Uint8Array(this.W * this.H);
     this.rooms = planFloor(rng); this.ents = []; this.gates = []; this.foes = []; this.bolts = []; this.parts = []; this.time = 0; this.shakeT = 0;
     const saved = run.rooms || (run.rooms = {});
-    const sz = { start: [13, 11], easy: [17, 13], norm: [19, 13], elite: [19, 15], boss: [21, 15], shop: [13, 11], event: [11, 9], chest: [9, 9], rest: [11, 9], secret: [7, 7] };
+    const sz = { start: [13, 11], easy: [17, 13], norm: [19, 13], elite: [19, 15], boss: [21, 15], shop: [13, 11], event: [11, 9], chest: [9, 9], rest: [11, 9], secret: [7, 7], vault: [17, 13], range: [17, 11] };
     for (const r of this.rooms) {
       const [w, h] = sz[r.type]; r.w = w; r.h = h; r.cx = r.gx * CW + CW / 2; r.cy = r.gy * CH + CH / 2; r.x = r.cx - (w >> 1); r.y = r.cy - (h >> 1);
       r.fight = ['easy', 'norm', 'elite', 'boss'].includes(r.type); const s = saved[r.i] || {}; r.seen = !!s.seen || r.type === 'start'; r.clear = !!s.clear || !r.fight; r.used = s.used || {};
@@ -36,7 +38,7 @@ class World {
     }
     for (const a of this.rooms) for (const j of a.links) if (j > a.i) this.corridor(a, this.rooms[j]);
     for (const r of this.rooms) this.furnish(r);
-    this.walls(); this.fittings(); this.chunks = {}; this.lt = new Lights(); this.fl = [];
+    this.initField(); this.walls(); this.fittings(); this.chunks = {}; this.lt = new Lights(); this.fl = [];
     const at = this.rooms[run.at || 0]; this.p = { x: at.cx * T + 8, y: at.cy * T + 26, vx: 0, vy: 0, left: false, aim: 0, dash: 0, dcd: 0, cd: 0, run: 0, safe: 1, step: 0 };
     if (run.at) { const d = this.freeSpot(at); this.p.x = d.x; this.p.y = d.y; }
     this.cam = { x: this.p.x, y: this.p.y }; this.room = at; this.locked = null; this.near = null;
@@ -52,7 +54,7 @@ class World {
     else { const y0 = a.y + a.h, y1 = b.y; for (let y = y0; y < y1; y++) for (let k = -1; k <= 1; k++) this.set(a.cx + k, y, 1); const g1 = gate(a, a.cx - 1, y0, 3, 1), g2 = gate(b, b.cx - 1, y1 - 1, 3, 1); if (sec) { const g = secR === b ? g1 : g2; g.crack = true; g.sec = secR; } }
     for (const g of this.gates) if (g.crack && g.sec && g.sec.seen) g.open = true;
   }
-  ent(k, x, y, o = {}) { const box = { crate: [7, 7], barrel: [6, 6], chest: [9, 7], goldchest: [10, 7], terminal: [9, 7], eventbox: [10, 7], station: [11, 7], stand: [17, 9], lift: [17, 8], cart: [16, 8], rack: [9, 8], wreck: [12, 6], firebarrel: [7, 6], table: [14, 8], plant: [5, 5], mags: [0, 0] }[k] || [8, 6]; const e = { k, x, y, bw: box[0], bh: box[1], ph: this.rng.next() * 4, ...o }; this.ents.push(e); return e; }
+  ent(k, x, y, o = {}) { const box = { crate: [7, 7], barrel: [6, 6], chest: [9, 7], goldchest: [10, 7], terminal: [9, 7], eventbox: [10, 7], station: [11, 7], stand: [17, 9], lift: [17, 8], cart: [16, 8], rack: [9, 8], wreck: [12, 6], firebarrel: [7, 6], table: [14, 8], plant: [5, 5], mags: [0, 0], guncase: [12, 7], vend: [12, 8], board: [15, 7], booth: [14, 8] }[k] || [8, 6]; const e = { k, x, y, bw: box[0], bh: box[1], ph: this.rng.next() * 4, ...o }; this.ents.push(e); return e; }
   furnish(r) {
     const rng = this.rng, th = this.th, C0 = [r.cx * T + 8, r.cy * T + 8], id = (k, n = 0) => k + n;
     const act = (k, x, y, use, label) => this.ent(k, x, y, { room: r, use, label });
@@ -61,6 +63,9 @@ class World {
     if (r.type === 'event') act(this.rooms.filter(q => q.type === 'event').indexOf(r) ? 'terminal' : 'eventbox', C0[0], C0[1] + 4, this.rooms.filter(q => q.type === 'event').indexOf(r) ? 'terminal' : 'event', 'Use');
     if (r.type === 'rest') act('station', C0[0], C0[1] + 4, 'rest', 'Rest');
     if (r.type === 'shop') { this.ent('mags', C0[0], C0[1] - 14, { room: r }); act('stand', C0[0], C0[1] + 2, 'shop', 'Shop'); this.ent('plant', C0[0] - 60, C0[1] - 40); this.ent('plant', C0[0] + 60, C0[1] - 40); }
+    if (r.type === 'vault') act('goldchest', C0[0], C0[1] + 4, 'vault', 'Open');
+    if (r.type === 'range') { act('booth', C0[0] - 52, C0[1] + 44, 'range', 'Play'); act('guncase', C0[0] + 52, C0[1] + 44, 'gun', 'Guns').slot = 1; }
+    if (r.type === 'start') { act('board', C0[0] - 58, C0[1] - 44, 'board', 'Contracts'); act('vend', C0[0] + 58, C0[1] - 44, 'vend', 'Drinks'); }
     if (r.type === 'boss' && r.clear) act('lift', C0[0], C0[1] - 40, 'lift', 'Go up');
     const inner = (dx, dy, w, h) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) this.set(r.cx + dx + x, r.cy + dy + y, 0); };
     if (r.type === 'norm' || r.type === 'elite') { const m = rng.int(0, 3); if (m === 0) { inner(-6, -4, 2, 2); inner(5, -4, 2, 2); inner(-6, 3, 2, 2); inner(5, 3, 2, 2); } if (m === 1) { inner(-4, -3, 1, 2); inner(4, -3, 1, 2); inner(-4, 2, 1, 2); inner(4, 2, 1, 2); } if (m === 2) { inner(-7, -4, 3, 2); inner(5, 3, 3, 2); } }
@@ -69,7 +74,7 @@ class World {
       for (let q = 0; q < 80 && c < n; q++) {
         const tx = r.x + rng.int(1, r.w - 2), ty = r.y + rng.int(1, r.h - 2); if (Math.abs(tx - r.cx) < 3 || Math.abs(ty - r.cy) < 3) continue; if (this.tile(tx, ty) !== 1 || this.tile(tx + 1, ty) !== 1 || this.tile(tx - 1, ty) !== 1 || this.tile(tx, ty - 1) !== 1 || this.tile(tx, ty + 1) !== 1) continue;
         const x = tx * T + 8, y = ty * T + 13; if (this.ents.some(e => Math.abs(e.x - x) < e.bw + 18 && Math.abs(e.y - y) < e.bh + 18)) continue;
-        const k = rng.pick(th.deco), brk = k === 'crate' || k === 'barrel', key = id('d', c++); if (brk && r.used[key]) continue; this.ent(k, x, y, { room: r, brk, key });
+        const cs = !c && r.type === 'norm' && !this.ents.some(e => e.k === 'guncase' && !e.slot), k = cs ? 'guncase' : c < 3 && r.fight ? ['crate', 'barrel', 'crate'][c] : rng.pick(th.deco), brk = k === 'crate' || k === 'barrel', key = id('d', c++); if (brk && r.used[key]) continue; if (cs) { act('guncase', x, y, 'gun', 'Guns').slot = 0; continue; } this.ent(k, x, y, { room: r, brk, key });
         if (k === 'crate' && rng.chance(0.5) && !r.used[key + 'b']) this.ent('crate', x + 17, y + (rng.chance(.5) ? 0 : 3), { room: r, brk: true, key: key + 'b' });
       }
     }
@@ -143,66 +148,30 @@ class World {
   update(dt, inp) {
     this.time += dt; const p = this.p, G = this.g; this.shakeT = Math.max(0, this.shakeT - dt); p.safe = Math.max(0, p.safe - dt); p.dcd = Math.max(0, p.dcd - dt); p.cd = Math.max(0, p.cd - dt);
     let mx = inp.x, my = inp.y; const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
-    if (inp.dash && p.dcd <= 0 && p.dash <= 0) { p.dash = 0.17; p.dcd = 0.85; const l = Math.hypot(mx, my); p.ddx = l > .1 ? mx / l : p.left ? -1 : 1; p.ddy = l > .1 ? my / l : 0; SFX.play('dash'); for (let i = 0; i < 6; i++) this.puff(p.x, p.y, '#cfe6ff'); }
+    if (inp.dash && p.dcd <= 0 && p.dash <= 0) { p.dash = 0.17; p.dcd = this.sip('gum') ? .42 : .85; p.dcm = p.dcd; const l = Math.hypot(mx, my); p.ddx = l > .1 ? mx / l : p.left ? -1 : 1; p.ddy = l > .1 ? my / l : 0; SFX.play('dash'); for (let i = 0; i < 6; i++) this.puff(p.x, p.y, '#cfe6ff'); }
     if (p.dash > 0) { p.dash -= dt; const h = this.move(p, p.ddx * 330 * dt, p.ddy * 330 * dt); if (h && h.brk) this.smash(h); if (h && h.crack) this.openCrack(h); if (Math.random() < .7) this.parts.push({ gh: 1, x: p.x, y: p.y, l: p.left, t: .22, m: .22 }); }
-    else if (m > .12) { this.move(p, mx * 98 * dt, my * 98 * dt); p.run += dt * 10; p.step += dt; if (p.step > .24) { p.step = 0; this.puff(p.x, p.y, '#ffffff55'); } }
+    else if (m > .12) { const v = this.sip('gum') ? 118 : 98; this.move(p, mx * v * dt, my * v * dt); p.run += dt * 10; p.step += dt; if (p.step > .24) { p.step = 0; this.puff(p.x, p.y, '#ffffff55'); } }
     p.moving = m > .12;
     // aim: pointer if used, otherwise nearest target in the room, like the genre's auto-aim
     const tgt = this.autoTarget(); let ax, ay;
     if (inp.aim) { ax = inp.aim.x - p.x; ay = inp.aim.y - (p.y - 9); } else if (tgt) { ax = tgt.x - p.x; ay = tgt.y - 6 - (p.y - 9); } else if (m > .12) { ax = mx; ay = my; } else { ax = Math.cos(p.aim); ay = Math.sin(p.aim); }
     p.aim = Math.atan2(ay, ax); p.left = Math.abs(ax) > .5 ? ax < 0 : p.left;
-    if (inp.fire && p.cd <= 0) { p.cd = .3; p.kick = 1; const c = Math.cos(p.aim), s = Math.sin(p.aim); this.bolts.push({ x: p.x + c * 11, y: p.y - 8 + s * 9, vx: c * 280, vy: s * 280, t: .8 }); this.fl.push({ x: p.x + c * 14, y: p.y - 8 + s * 12, r: 54, c: '#ffd08a', t: .09, m: .09 }); SFX.play('shoot'); }
+    if (inp.fire && p.cd <= 0) this.shoot();
     p.kick = Math.max(0, (p.kick || 0) - dt * 8);
     // rooms
     const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 2) / T), r = this.rooms.find(q => tx > q.x && ty > q.y && tx < q.x + q.w - 1 && ty < q.y + q.h - 1);
     if (r && r !== this.room) { this.room = r; if (!r.seen) { r.seen = true; G.roomSeen(r); } }
-    if (r && r.fight && !r.clear && this.locked !== r) { this.locked = r; this.lockT = this.time; SFX.play('gate'); this.shakeT = .15; G.roomLocked(r); }
-    this.updateBolts(dt); this.updateFoes(dt); for (const q of this.fl) q.t -= dt; this.fl = this.fl.filter(q => q.t > 0);
+    if (r && r.fight && !r.clear && this.locked !== r) { this.locked = r; this.lockT = this.time; r.hits = 0; this.bolts = []; p.safe = Math.max(p.safe, .4); SFX.play('gate'); this.shakeT = .15; G.roomLocked(r); }
+    this.updateBolts(dt); this.updateFoes(dt); if (!this.busy) this.updateField(dt); for (const q of this.fl) q.t -= dt; this.fl = this.fl.filter(q => q.t > 0);
     for (const q of this.parts) { q.t -= dt; if (!q.gh) { q.x += (q.vx || 0) * dt; q.y += (q.vy || 0) * dt; if (q.g) q.vy += q.g * dt; } } this.parts = this.parts.filter(q => q.t > 0);
-    this.near = null; let bd = 30; for (const e of this.ents) if (e.use && !(e.room.used[e.use] && e.use !== 'lift' && e.use !== 'shop')) { const d = Math.hypot(e.x - p.x, (e.y - 4 - p.y) * 1.2) - e.bw * .6; if (d < bd) { bd = d; this.near = e; } } if (bd > 22) this.near = null;
-    this.cam.x = lerp(this.cam.x, p.x + Math.cos(p.aim) * 12, 1 - Math.pow(.002, dt)); this.cam.y = lerp(this.cam.y, p.y - 8 + Math.sin(p.aim) * 8, 1 - Math.pow(.002, dt));
+    this.near = null; let bd = 30; for (const e of this.ents) if (e.use && !usedUp(e)) { const d = Math.hypot(e.x - p.x, (e.y - 4 - p.y) * 1.2) - e.bw * .6; if (d < bd) { bd = d; this.near = e; } } if (bd > 22) this.near = null;
+    const q = this.rg && this.rg.r, k = 1 - Math.pow(.002, dt); this.cam.x = lerp(this.cam.x, q ? lerp(q.cx * T + 8, p.x, .3) : p.x + Math.cos(p.aim) * 12, k); this.cam.y = lerp(this.cam.y, q ? lerp(q.cy * T + 2, p.y, .2) : p.y - 8 + Math.sin(p.aim) * 8, k);
   }
-  autoTarget() { let b = null, bd = 130; for (const f of this.foes) if (f.room === this.room) { const d = Math.hypot(f.x - this.p.x, f.y - this.p.y); if (d < bd) { bd = d; b = f; } } if (!b) { bd = 46; for (const e of this.ents) if (e.brk) { const d = Math.hypot(e.x - this.p.x, e.y - this.p.y); if (d < bd) { bd = d; b = e; } } } return b; }
   puff(x, y, col) { this.parts.push({ x: x + (Math.random() - .5) * 6, y: y - Math.random() * 3, vx: (Math.random() - .5) * 20, vy: -8 - Math.random() * 14, t: .3, m: .3, c: col, s: 2 }); }
   burst(x, y, cols, n = 10, sp = 80) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.4 + Math.random() * .8); this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, g: 220, t: .35 + Math.random() * .3, m: .6, c: cols[i % cols.length], s: Math.random() < .4 ? 3 : 2 }); } }
   text(x, y, t, c) { this.parts.push({ x, y, vx: 0, vy: -22, t: 1, m: 1, txt: t, c }); }
-  updateBolts(dt) {
-    for (const b of this.bolts) {
-      b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; let hit = false;
-      for (const f of this.foes) if (!hit && f.room === this.locked && Math.abs(b.x - f.x) < sprite(f.id).w / 2 && b.y < f.y + 2 && b.y > f.y - sprite(f.id).h) { hit = true; this.contact(f, f.st === 'idle' ? 'strike' : 'tag'); }
-      for (const e of this.ents) if (!hit && e.bw && Math.abs(b.x - e.x) < e.bw + 1 && b.y + 6 > e.y - e.bh - 6 && b.y + 6 < e.y + 3) { hit = true; if (e.brk) this.smash(e); }
-      const s = !hit && this.solid(b.x, b.y + 7, 1, 1, true); if (s) { hit = true; if (s.crack) this.openCrack(s); }
-      if (hit) { b.t = 0; this.burst(b.x, b.y, [C.yel3, C.org], 4, 50); }
-    } this.bolts = this.bolts.filter(b => b.t > 0);
-  }
-  smash(e) {
-    if (!this.ents.includes(e)) return; this.ents.splice(this.ents.indexOf(e), 1); e.room.used[e.key] = 1; const barrel = e.k === 'barrel';
-    this.burst(e.x, e.y - 6, barrel ? [C.org, C.yel, C.red2] : ['#646052', '#938d78', '#5c2520'], barrel ? 24 : 10, barrel ? 130 : 70); SFX.play(barrel ? 'boom' : 'crate');
-    if (barrel) { this.fl.push({ x: e.x, y: e.y - 8, r: 130, c: '#ff8a3a', t: .5, m: .5 }); this.shakeT = .25; for (const o of this.ents.slice()) if (o.brk && Math.hypot(o.x - e.x, o.y - e.y) < 30) setTimeout(() => this.smash(o), 90); const f = this.foes.find(f => f.room === this.room && Math.hypot(f.x - e.x, f.y - e.y) < 40); if (f) this.g.pendingHp = .8; if (Math.hypot(this.p.x - e.x, this.p.y - e.y) < 24 && this.p.dash <= 0) this.g.fieldHurt(4); }
-    else this.g.crateLoot(e);
-  }
   openCrack(g) { if (g.open) return; g.open = true; SFX.play('boom'); this.shakeT = .3; this.burst(g.x + g.w / 2, g.y + g.h / 2, [this.th.cap, this.th.lip, this.th.face], 26, 110); this.g.toast('Hidden door'); }
-  contact(f, how) { if (this.p.safe > 0 && how !== 'strike' && how !== 'tag') return; if (this.busy) return; this.busy = true; this.g.startFight(f.room, f, how); }
-  updateFoes(dt) {
-    const p = this.p;
-    for (const f of this.foes) {
-      if (f.room !== this.locked) { f.moving = false; continue; }
-      const d = Math.hypot(p.x - f.x, p.y - f.y), hw = Math.min(12, sprite(f.id).w / 3); f.tm -= dt; f.moving = false;
-      if (d < hw + 9 && Math.abs(p.y - f.y) < 13) { if (p.dash > 0) { this.contact(f, 'strike'); return; } if (p.safe <= 0) { this.contact(f, f.st === 'chase' && (f.lunge > 0) ? 'jumped' : 'normal'); return; } }
-      if (f.big) { f.left = p.x < f.x; continue; }
-      if (f.st === 'idle') {
-        const facing = (p.x < f.x) === f.left; if (this.time - this.lockT > .5 && (d < 34 || (facing && d < 92 && Math.abs(p.y - f.y) < 50)) && p.safe <= 0) { f.st = 'alert'; f.tm = .5; SFX.play('alert'); continue; }
-        if (f.tm <= 0) { f.tm = 1 + Math.random() * 1.6; if (Math.random() < .55) { const a = Math.random() * 6.28; f.vx = Math.cos(a) * 22; f.vy = Math.sin(a) * 22; f.left = f.vx < 0; } else f.vx = f.vy = 0; }
-        if (f.vx || f.vy) { f.moving = true; if (this.move(f, f.vx * dt, f.vy * dt, 7, 5)) { f.vx *= -1; f.vy *= -1; f.left = f.vx < 0; } }
-      } else if (f.st === 'alert') { f.left = p.x < f.x; if (f.tm <= 0) { f.st = 'chase'; f.tm = 1.4; } }
-      else if (f.st === 'chase') {
-        f.left = p.x < f.x; f.moving = true; const l = f.lunge > 0; if (l) f.lunge -= dt; else { f.wind = Math.max(0, (f.wind || 0) - dt); if (f.wind > 0) { f.moving = false; if (f.wind - dt <= 0) { f.lunge = .28; f.ldx = (p.x - f.x) / d; f.ldy = (p.y - f.y) / d; } continue; } if (d < 52 && f.tm <= 0) { f.wind = .38; f.tm = 1.8; } }
-        const sp = l ? 190 : f.id === 'turret' ? 26 : 56, ux = l ? f.ldx : (p.x - f.x) / (d || 1), uy = l ? f.ldy : (p.y - f.y) / (d || 1); let sx = 0, sy = 0; for (const o of this.foes) if (o !== f && o.room === f.room) { const q = Math.hypot(o.x - f.x, o.y - f.y); if (q < 24 && q > 0) { sx += (f.x - o.x) / q; sy += (f.y - o.y) / q; } }
-        this.move(f, (ux * sp + sx * 26) * dt, (uy * sp + sy * 26) * dt, 7, 5);
-      }
-    }
-  }
-  cleared(r) { r.clear = true; this.locked = null; this.foes = this.foes.filter(f => f.room !== r); this.busy = false; this.p.safe = 1; if (r.type === 'boss') { const C0 = [r.cx * T + 8, r.cy * T + 8]; this.ent('lift', C0[0], C0[1] - 40, { room: r, use: 'lift', label: 'Go up' }); if (this.solid(this.p.x, this.p.y)) this.p.y += 30; } SFX.play('gate'); }
+  cleared(r) { r.clear = true; this.locked = null; this.foes = this.foes.filter(f => f.room !== r); this.busy = false; this.p.safe = 1; this.shots = []; this.bombs = []; this.later = []; if (r.type === 'boss') { const C0 = [r.cx * T + 8, r.cy * T + 8]; this.ent('lift', C0[0], C0[1] - 40, { room: r, use: 'lift', label: 'Go up' }); if (this.solid(this.p.x, this.p.y)) this.p.y += 30; } SFX.play('gate'); }
 
   /* ----- draw ----- */
   draw(g, VW, VH, touch) {
@@ -214,38 +183,39 @@ class World {
     // light map
     L.begin(VW, VH, th.amb); const lamps = this.lamps.filter(q => q.x > cx - 90 && q.x < cx + VW + 90 && q.y > cy - 90 && q.y < cy + VH + 90); for (const q of lamps) { q.on = flick(t, q.ph); L.add(q.x - cx, q.y - cy + (q.fy ? 12 : 0), q.r, q.col, q.a * q.on * .8, q.fy ? q.r * .85 : q.r); }
     for (const r of this.rooms) if (r.seen) L.add(r.cx * T + 8 - cx, r.cy * T + 8 - cy, r.w * 10, th.spot, r === this.room ? .3 : .14, r.h * 10);
-    for (const e of this.ents) { const G = ENT_GLOW[e.k]; if (!G || !vis(e)) continue; const used = e.use && e.room.used[e.use] && e.use !== 'shop'; if (!used) L.add(e.x - cx, e.y - 8 - cy, G[1], G[0], G[2] * (e.k === 'firebarrel' ? .8 + hash2(fr, Math.floor(e.ph * 99)) * .3 : 1)); }
+    for (const e of this.ents) { const G = ENT_GLOW[e.k]; if (!G || !vis(e)) continue; if (!usedUp(e)) L.add(e.x - cx, e.y - 8 - cy, G[1], G[0], G[2] * (e.k === 'firebarrel' ? .8 + hash2(fr, Math.floor(e.ph * 99)) * .3 : 1)); }
     for (const e of this.foes) if (vis(e) && e.room.seen) L.add(e.x - cx, e.y - sprite(e.id).h * .55 - cy, 20 + sprite(e.id).w * .8, FOE_GLOW[e.id] || '#ffffff', .5);
     for (const q of this.gates) if (!q.crack) { const cl = this.closed(q); L.add(q.x + q.w / 2 - cx, q.y + q.h / 2 - cy, cl ? 52 : 26, cl ? '#ff2f45' : '#3fd66b', cl ? .75 + Math.sin(t * 9) * .15 : .32); }
     L.add(p.x - cx, p.y - 10 - cy, 92, '#c8d4e2', .62); L.add(p.x - cx + Math.cos(p.aim) * 42, p.y - 8 - cy + Math.sin(p.aim) * 42, 50, '#dfe6d8', .3);
     for (const b of this.bolts) L.add(b.x - cx, b.y - cy, 30, '#ffb25a', .8); for (const q of this.fl) L.add(q.x - cx, q.y - cy, q.r, q.c, q.t / q.m);
-    const R = this.room; let sx = 0, sy = 0; if (R && !R.clear) { sx = R.cx * T + 8 + Math.sin(t * .45 + R.i) * R.w * 6.4 - cx; sy = R.cy * T + 8 + Math.sin(t * .71 + R.i * 2) * R.h * 5.6 - cy; L.add(sx, sy, 44, th.spot, .55, 30); }      // a patrol drone's searchlight
+    const R = this.room; if (R && !R.clear && R.type !== 'boss') { const [sx, sy] = this.spot(R), on = this.foes.some(f => f.room === R && f.st !== 'idle'); L.add(sx - cx, sy - cy, 48, on ? '#ff5a5a' : th.spot, on ? .3 : .75, 33); }      // a patrol drone's searchlight
+    this.fieldLights(L, cx, cy, t);
     g.save(); g.translate(-cx, -cy); const P = new Pen(g);
     // neon smeared over the wet floor
     if (f !== 2) { g.globalCompositeOperation = 'lighter'; for (const q of lamps) if (q.fy) { const c = fit(q.k).gr; if (!c) continue; const n = 6, hh = q.h * .8 / n; for (let i = 0; i < n; i++) { g.globalAlpha = .2 * q.on * (1 - i / n) * q.a; g.save(); g.scale(1, -1); g.drawImage(c, 0, c.height - (i + 1) * c.height / n, c.width, c.height / n, (q.X - 1) / HD + Math.sin(t * 2 + i * 1.7 + q.ph * 9) * .8, -(q.fy + 2 + (i + 1) * hh), c.width / HD, hh + .5); g.restore(); } } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
-    for (const q of this.gates) this.drawGate(P, g, q, t); g.restore(); L.dark(g, 1); g.save(); g.translate(-cx, -cy);
+    this.floorFx(P, g, t); for (const q of this.gates) this.drawGate(P, g, q, t); g.restore(); L.dark(g, 1); g.save(); g.translate(-cx, -cy);
     for (const q of lamps) if (!q.fy) { const c = fit(q.k).gr; g.globalAlpha = .75 + Math.sin(t * 2 + q.ph * 20) * .2; g.drawImage(c, (q.X - 1) / HD, (q.Y - 1) / HD, c.width / HD, c.height / HD); } g.globalAlpha = 1;
     // everything that stands up, back to front
     const Q = [], GL = [], put = (id, x, y, o) => { drawSprite(g, id, x, y, o); GL.push([id, x, y, o]); };
-    for (const e of this.ents) if (vis(e)) Q.push({ y: e.y, d: () => { shadow(g, e.x, e.y, e.bw + 1); const used = e.use && e.room.used[e.use] && e.use !== 'shop'; put(used && (e.k === 'chest' || e.k === 'goldchest') ? 'chestopen' : e.k, e.x, e.y, { frame: used ? 0 : fr / 2 + e.ph, dead: used }); } });
-    for (const e of this.foes) if (vis(e) && e.room.seen) Q.push({ y: e.y, d: () => { shadow(g, e.x, e.y, Math.min(24, sprite(e.id).w / 2.6)); const w = e.wind > 0; put(e.id, e.x + (w ? (fr % 2 ? 1 : -1) : 0), e.y, { left: e.left, frame: e.moving ? t * 12 + e.ph : t * 6 + e.ph, run: e.moving, flash: w && e.wind < .12 }); } });
+    for (const e of this.ents) if (vis(e)) Q.push({ y: e.y, d: () => { shadow(g, e.x, e.y, e.bw + 1); const used = usedUp(e); put(used && (e.k === 'chest' || e.k === 'goldchest') ? 'chestopen' : e.k, e.x, e.y, { frame: used ? 0 : fr / 2 + e.ph, dead: used }); } });
+    for (const e of this.foes) if (vis(e) && e.room.seen) Q.push({ y: e.y, d: () => { shadow(g, e.x, e.y, Math.min(24, sprite(e.id).w / 2.6)); const w = e.wind > 0 || e.chg > 0, z = e.stun > 0; put(e.id, e.x + (w || z && !e.down ? (fr % 2 ? 1 : -1) : 0), e.y, { left: e.left, frame: z ? e.ph : e.moving ? t * 12 + e.ph : t * 6 + e.ph, run: e.moving, flash: e.hitT > 0 || (e.wind > 0 && e.wind < .12) || (e.chg > 0 && e.chg < .1), sy: e.down ? .9 : 1 }); } });
     for (const q of this.gates) if (!q.crack && q.hor) for (const y of [q.y + 5, q.y + q.h + 3]) Q.push({ y, d: () => { shadow(g, q.x + 8, y, 6); put(this.closed(q) ? 'post_on' : 'post_off', q.x + 8, y, {}); } }); else if (!q.crack) for (const x of [q.x + 1, q.x + q.w - 1]) Q.push({ y: q.y + 14, d: () => { shadow(g, x, q.y + 14, 6); put(this.closed(q) ? 'post_on' : 'post_off', x, q.y + 14, {}); } });
-    Q.push({ y: p.y, d: () => this.drawHero(g, P, p, t, put) }); for (const q of this.parts) if (q.gh) drawSprite(g, this.run.hero, q.x, q.y, { left: q.l, alpha: q.t / q.m * .5 }); Q.sort((a, b) => a.y - b.y).forEach(o => o.d()); g.restore(); L.dark(g, .26); g.save(); g.translate(-cx, -cy);
+    this.fieldSprites(Q, g, P, put, t, fr); Q.push({ y: p.y, d: () => this.drawHero(g, P, p, t, put) }); for (const q of this.parts) if (q.gh) drawSprite(g, this.run.hero, q.x, q.y, { left: q.l, alpha: q.t / q.m * .5 }); Q.sort((a, b) => a.y - b.y).forEach(o => o.d()); g.restore(); L.dark(g, .26); g.save(); g.translate(-cx, -cy);
     // light sources sit on top of the dark
     for (const q of lamps) { const c = q.fy && fit(q.k).gr; if (!c) continue; g.globalAlpha = q.on; g.drawImage(c, (q.X - 1) / HD, (q.Y - 1) / HD, c.width / HD, c.height / HD); } g.globalAlpha = 1;
     g.globalCompositeOperation = 'lighter'; for (const [id, x, y, o] of GL) if (!o.flash && !o.dead) drawSprite(g, id, x, y, { ...o, glow: 1, alpha: .55 * (o.alpha == null ? 1 : o.alpha) }); this.beams(P, g, t);
-    for (const b of this.bolts) { const a = Math.atan2(b.vy, b.vx), c = Math.cos(a), s = Math.sin(a); g.globalAlpha = .5; for (let i = 5; i >= 0; i--) P.r(b.x - c * i * 2 - 2, b.y - s * i * 2 - 2, 4, 4, i > 2 ? '#5a1a10' : '#8a3a14'); g.globalAlpha = 1; for (let i = 6; i >= 0; i--) P.r(b.x - c * i * 1.5 - .5, b.y - s * i * 1.5 - .5, i > 3 ? 1 : 1.5, i > 3 ? 1 : 1.5, i > 4 ? th.neon : i > 1 ? '#ffb23e' : '#fff6d8'); } g.globalCompositeOperation = 'source-over';
+    this.fieldGlow(P, g, t); g.globalCompositeOperation = 'source-over'; this.drawShots(P, g, t);
     for (const q of this.parts) { if (q.gh || q.txt) continue; g.globalAlpha = Math.min(1, q.t / q.m * 1.6); P.r(q.x, q.y, q.s * .6, q.s * .6, q.c); g.globalAlpha = 1; }
-    g.restore(); L.haze(g, .085); this.weather(g, VW, VH, cx, cy, t); vignette(g, VW, VH, .62);
+    g.restore(); L.haze(g, .085); this.weather(g, VW, VH, cx, cy, t); vignette(g, VW, VH, .62); this.redFlash(g, VW, VH);
     // markers stay bright
     g.save(); g.translate(-cx, -cy);
-    for (const e of this.ents) if (e.use && vis(e) && !(e.room.used[e.use] && e.use !== 'shop')) { const y = e.y - sprite(e.k).h - 7 + Math.round(Math.sin(t * 4) * 2) / 2; P.r(e.x - 3.5, y - .5, 7, 5, C.ink).r(e.x - 2.5, y, 5, 1.5, '#ffb43c').r(e.x - 1.5, y + 1.5, 3, 1, '#ffb43c').r(e.x - .5, y + 2.5, 1, 1, '#ffb43c'); }
-    for (const e of this.foes) if (vis(e) && e.room.seen) { const w = e.wind > 0, h = sprite(e.id).h; if (e.st === 'alert' || w) pxText(g, '!', e.x, e.y - h - 9, w ? '#ff4254' : '#ffc23a'); else if (e.st === 'idle' && e.room === this.locked && !e.big) { const s = Math.floor(t * 2 + e.ph) % 3; for (let i = 0; i <= s; i++) P.r(e.x - 4 + i * 3.5, e.y - h - 4, 1.5, 1.5, '#9aa8b8'); } }
-    if (p.dcd > 0) P.r(p.x - 7, p.y + 3, 14, 2, C.ink).r(p.x - 6.5, p.y + 3.5, 13 * (1 - p.dcd / .85), 1, '#46e6f5'); for (const q of this.parts) if (q.txt) pxText(g, q.txt, q.x, q.y, q.c); g.restore();
+    for (const e of this.ents) if (e.use && vis(e) && !usedUp(e)) { const y = e.y - sprite(e.k).h - 7 + Math.round(Math.sin(t * 4) * 2) / 2; P.r(e.x - 3.5, y - .5, 7, 5, C.ink).r(e.x - 2.5, y, 5, 1.5, '#ffb43c').r(e.x - 1.5, y + 1.5, 3, 1, '#ffb43c').r(e.x - .5, y + 2.5, 1, 1, '#ffb43c'); }
+    for (const e of this.foes) if (vis(e) && e.room.seen) { const w = e.wind > 0, h = sprite(e.id).h; if (!e.down && (e.st === 'alert' || w)) pxText(g, '!', e.x, e.y - h - 14, w ? '#ff4254' : '#ffc23a'); else if (e.st === 'idle' && e.room === this.locked && !e.big) { const s = Math.floor(t * 2 + e.ph) % 3; for (let i = 0; i <= s; i++) P.r(e.x - 4 + i * 3.5, e.y - h - 4, 1.5, 1.5, '#9aa8b8'); } }
+    if (p.dcd > 0) P.r(p.x - 7, p.y + 3, 14, 2, C.ink).r(p.x - 6.5, p.y + 3.5, 13 * (1 - p.dcd / (p.dcm || .85)), 1, '#46e6f5'); this.fieldMarks(P, g, t, VW, VH, cx, cy); for (const q of this.parts) if (q.txt) pxText(g, q.txt, q.x, q.y, q.c); g.restore();
   }
   drawHero(g, P, p, t, put) {
-    shadow(g, p.x, p.y, 8); const id = this.run.hero, up = Math.sin(p.aim) < -.5, mv = p.moving && p.dash <= 0, gun = () => {
-      const a = p.aim, k = p.kick || 0, c = sprite('gun_' + id).fr(0, 0).r, gx = p.x + (p.left ? -3 : 3) - Math.cos(a) * k * 3, gy = p.y - 9 - Math.sin(a) * k * 2; g.save(); g.translate(gx, gy); g.rotate(a); if (p.left) g.scale(1, -1); g.drawImage(c, -4, -3, c.width / HD, c.height / HD); if (k > .55) { const q = new Pen(g), x = c.width / HD - 4; q.r(x, -3.5, 3, 6, '#ff9a3a').r(x, -2.5, 6, 4, '#ffd36a').r(x, -1.5, 8, 2, '#fff6d8'); } g.restore(); P.r(gx - 2, gy - 1.5, 4, 4, C.ink).r(gx - 1.5, gy - 1, 3, 3, '#262a36').r(gx - 1.5, gy - 1, 3, 1, '#41475a'); };
+    shadow(g, p.x, p.y, 8); const id = this.run.hero, gid = gunSprite(this.run.gun, id), up = Math.sin(p.aim) < -.5, mv = p.moving && p.dash <= 0, gun = () => {
+      const a = p.aim, k = p.kick || 0, c = sprite(gid).fr(0, 0).r, gx = p.x + (p.left ? -3 : 3) - Math.cos(a) * k * 3, gy = p.y - 9 - Math.sin(a) * k * 2; g.save(); g.translate(gx, gy); g.rotate(a); if (p.left) g.scale(1, -1); g.drawImage(c, -4, -3, c.width / HD, c.height / HD); if (k > .55) { const q = new Pen(g), x = c.width / HD - 4; q.r(x, -3.5, 3, 6, '#ff9a3a').r(x, -2.5, 6, 4, '#ffd36a').r(x, -1.5, 8, 2, '#fff6d8'); } g.restore(); P.r(gx - 2, gy - 1.5, 4, 4, C.ink).r(gx - 1.5, gy - 1, 3, 3, '#262a36').r(gx - 1.5, gy - 1, 3, 1, '#41475a'); };
     const o = { left: p.left, frame: mv ? p.run * 1.25 : t * 6, run: mv, alpha: p.safe > 0 && Math.floor(t * 14) % 2 && this.locked ? .5 : 1 }; if (up) gun(); put(id, p.x, p.y, o); if (!up) gun();
   }
   /* hidden doors look like wall with a hairline crack */
@@ -268,6 +238,7 @@ class World {
   minimap(cv, big) {
     const s = big ? 22 : 11, hs = big ? 15 : 8, g = cv.getContext('2d'); cv.width = GW * s + 4; cv.height = GH * hs + 4; const P = new Pen(g, 2, 2), w = s - (big ? 6 : 3), h = hs - (big ? 5 : 3), th = this.th, shown = r => r.seen || (r.type !== 'secret' && r.links.some(j => this.rooms[j].seen && this.rooms[j].type !== 'secret')) || this.run.mapped === this.run.floor;
     for (const r of this.rooms) for (const j of r.links) if (j > r.i) { const b = this.rooms[j]; if (!(shown(r) && shown(b)) || ((r.type === 'secret' || b.type === 'secret') && !(r.seen && b.seen) && this.run.mapped !== this.run.floor)) continue; const x0 = Math.min(r.gx, b.gx) * s + (w >> 1), y0 = Math.min(r.gy, b.gy) * hs + (h >> 1); P.r(x0 - 1, y0 - 1, r.gx === b.gx ? 2 : s, r.gy === b.gy ? 2 : hs, C.n4); }
-    for (const r of this.rooms) { if (!shown(r)) continue; const x = r.gx * s, y = r.gy * hs, cur = r === this.room, col = { shop: C.pu, event: C.mg, chest: C.yel, rest: C.grn, elite: C.org, boss: C.red2, secret: C.cy }[r.type]; P.r(x - 1, y - 1, w + 2, h + 2, cur ? C.white : C.ink).r(x, y, w, h, r.seen ? (r.clear ? C.n5 : C.n4) : C.n2); if (col) P.r(x + (w >> 1) - (big ? 3 : 2), y + (h >> 1) - (big ? 2 : 1), big ? 6 : 4, big ? 5 : 3, col); if (cur && !col) P.r(x + (w >> 1) - 1, y + (h >> 1) - 1, 3, 3, C.white); }
+    for (const r of this.rooms) { if (!shown(r)) continue; const x = r.gx * s, y = r.gy * hs, cur = r === this.room, col = { shop: C.pu, event: C.mg, chest: C.yel, rest: C.grn, elite: C.org, boss: C.red2, secret: C.cy, vault: C.red3, range: C.bl }[r.type]; P.r(x - 1, y - 1, w + 2, h + 2, cur ? C.white : C.ink).r(x, y, w, h, r.seen ? (r.clear ? C.n5 : C.n4) : C.n2); if (col) P.r(x + (w >> 1) - (big ? 3 : 2), y + (h >> 1) - (big ? 2 : 1), big ? 6 : 4, big ? 5 : 3, col); if (cur && !col) P.r(x + (w >> 1) - 1, y + (h >> 1) - 1, 3, 3, C.white); }
+    if (this.cour && Math.floor(this.time * 4) % 2) { const c = this.cour, x = (c.x / T - CW / 2) / CW * s + (w >> 1), y = (c.y / T - CH / 2) / CH * hs + (h >> 1); P.r(x - 2, y - 2, 5, 5, C.ink).r(x - 1, y - 1, 3, 3, C.cy); }
   }
 }

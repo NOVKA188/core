@@ -2,14 +2,14 @@
 /* Battle rules. No drawing here: every visible beat goes through this.io(type, data),
    which the screen animates and the simulator ignores. */
 class Battle {
-  /* run: {hp,max,deck,relics,floor,stakes,firstPenalty}; opt: {group, start, io, rng} */
+  /* run: {hp,max,deck,relics,floor,stakes,drinks}; opt: {group, start, io, rng, prep: [{cut, fx}] per enemy} */
   constructor(run, opt) {
     this.run = run; this.rng = opt.rng; this._io = opt.io || (async () => {}); this.turn = 0; this.over = null; this.busy = false;
     this.p = { hp: run.hp, max: run.max, block: 0, st: {}, energy: 0, sync: 0, inst: {}, spd: 0 };
     this.stakes = STAKES[run.stakes || 'std'];
     this.foes = opt.group.map((id, i) => {
-      const d = ENEMIES[id], max = Math.round(this.rng.int(d.hp[0], d.hp[1]) * this.stakes.hp * (opt.hpMul || 1));
-      return { id, d, uid: i, slot: i, hp: max, max, block: 0, st: {}, t: 0, intents: [], phase: 1, flag: null, spd: 0, knock: 0 };
+      const d = ENEMIES[id], max = Math.round(this.rng.int(d.hp[0], d.hp[1]) * this.stakes.hp), q = (opt.prep || [])[i] || {};   // q: what the shootout on the floor did to it
+      return { id, d, uid: i, slot: i, hp: max - Math.round(max * (q.cut || 0)), max, block: 0, st: q.fx ? { [q.fx[0]]: q.fx[1] } : {}, t: 0, intents: [], phase: 1, flag: null, spd: 0, knock: 0 };
     });
     this.start = opt.start || 'normal'; this.foeClash = opt.foeClash || 0;
     this.draw = this.rng.shuffle(run.deck.map((c, i) => ({ ...c, src: i }))); this.hand = []; this.discard = []; this.exhaust = [];
@@ -17,22 +17,22 @@ class Battle {
     this.table = null; this.tableNext = null;
   }
   has(r) { return this.run.relics.includes(r); }
+  sip(d) { return !!(this.run.drinks && this.run.drinks[d]); }
   io(t, d) { return this._io(t, d || {}, this); }
   alive() { return this.foes.filter(f => f.hp > 0); }
   /* ----- speed: rolled for everyone each turn. You can only attack an enemy directly while you are faster. ----- */
-  spdRange(t) { const r = t === this.p ? (HEROES[this.run.hero] || HEROES.tavi).sp : t.d.sp, x = t === this.p ? (this.has('heels') ? 1 : 0) : 0; return [r[0] + x, r[1] + x]; }
+  spdRange(t) { const r = t === this.p ? (HEROES[this.run.hero] || HEROES.tavi).sp : t.d.sp, x = t === this.p ? (this.has('heels') ? 1 : 0) + (this.sip('cola') ? 1 : 0) : 0; return [r[0] + x, r[1] + x]; }
   spd(t) { const m = (t.st.haste ? RULE.spd : 0) - (t.st.slow ? RULE.spd : 0); return t === this.p ? Math.max(1, t.spd + m) : Math.max(0, (t.d.echo ? this.spd(this.p) : t.spd) + m - t.knock); }
   canOpen(e) { return e.hp > 0 && this.spd(this.p) > this.spd(e); }
   rollSpeed() { this.p.spd = this.rng.int(...this.spdRange(this.p)); for (const e of this.foes) { e.spd = this.rng.int(...this.spdRange(e)); e.knock = 0; } }
 
   async begin() {
-    if (this.has('capacitor')) this.p.sync = 2; if (this.has('primer')) this.p.st.aim = 3; if (this.has('plating')) this.p.block = 8;
-    if (this.has('antenna')) this.foes.forEach(f => f.st.jammed = 1);
+    if (this.has('capacitor')) this.p.sync = 2; const aim = (this.has('primer') ? 3 : 0) + (this.sip('fizz') ? 2 : 0); if (aim) this.p.st.aim = aim; this.p.block = (this.has('plating') ? 8 : 0) + (this.sip('broth') ? 8 : 0);
+    if (this.has('antenna')) this.foes.forEach(f => f.st.jammed = (f.st.jammed || 0) + 1);
     if (this.foes.some(f => f.d.table)) { this.table = 'open'; this.tableNext = 'dbl'; }
     if (this.start === 'strike') this.p.st.haste = 1; if (this.start === 'jumped') this.p.st.slow = 1;
     await this.io('begin');
     if (this.start === 'strike') { const n = [0, 6, 9, 12][this.run.floor] || 6; await this.io('banner', { t: 'FIRST STRIKE', col: 'win' }); await this.hurt(this.foes[0], n, { raw: true }); }
-    if (this.start === 'tag') await this.hurt(this.foes[0], 3, { raw: true });
     if (this.start === 'jumped') await this.io('banner', { t: 'JUMPED', col: 'lose' });
     await this.startTurn();
   }
