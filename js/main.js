@@ -93,7 +93,13 @@ class Game {
   addStim() { const id = this.rng.pick(Object.keys(STIMS)); if (this.run.stims.length < 3) { this.run.stims.push(id); this.toast(`Stim: ${STIMS[id].n}`); SFX.play('loot'); this.ui.hud(); } }
   addCard(c) { this.run.deck.push(c); this.toast(`${cardName(c)} added`); SFX.play('loot'); this.ui.hud(); }
   async upgrade() { const c = await this.ui.pickCard(this.run.deck, { t: 'Upgrade a card', ok: 'Upgrade', up: true, filter: c => !c.up }); if (c) { c.up = 1; SFX.play('crit'); this.toast(`${cardName(c)} upgraded`, C.grn); } return c; }
-  offer(n, good, only) { const A = { tavi: ['needle', 'lash', 'nanite', 'drones', 'storm', 'sharpen', 'syncstr', 'shrapnel', 'hive'], brickell: ['riot', 'riposte', 'counter', 'holdline', 'firewall', 'charge', 'shrapnel', 'bunker'], ansel: ['rail', 'snap', 'gyro', 'magnum', 'killshot', 'loaded', 'deadeye', 'double', 'cutdeck'] }[this.run.hero], o = []; for (let g = 0; o.length < n && g < 200; g++) { const ra = only || +this.rng.weighted(good ? { 1: 42, 2: 42, 3: 16 } : { 1: 62, 2: 31, 3: 7 }); let p = Object.keys(CARDS).filter(k => CARDS[k].ra === ra && !o.some(x => x.id === k)); if (this.rng.chance(.3)) { const q = p.filter(k => A.includes(k)); if (q.length) p = q; } if (p.length) { const c = { id: this.rng.pick(p) }; if (this.rng.chance([0, 0, .12, .25][this.run.floor])) c.up = 1; o.push(c); } } return o; }
+  /* cards on offer: your hero's own and the neutral ones, never another hero's */
+  offer(n, good, only) {
+    const o = [], H = this.run.hero; for (let g = 0; o.length < n && g < 200; g++) {
+      const ra = only || +this.rng.weighted(good ? { 1: 42, 2: 42, 3: 16 } : { 1: 62, 2: 31, 3: 7 }), all = Object.keys(CARDS).filter(k => CARDS[k].ra === ra && (!CARDS[k].h || CARDS[k].h === H) && !o.some(x => x.id === k)), own = all.filter(k => CARDS[k].h), p = own.length && this.rng.chance(OWN) ? own : all;
+      if (p.length) { const c = { id: this.rng.pick(p) }; if (this.rng.chance([0, 0, .12, .25][this.run.floor])) c.up = 1; o.push(c); }
+    } return o;
+  }
 
   /* ----- contracts: one per floor, paid as soon as you are somewhere safe ----- */
   job(k, n = 1) { const j = this.run && this.run.job; if (!j || j.id !== k || j.done) return; j.n = Math.min(JOBS[k].goal, j.n + n); if (j.n >= JOBS[k].goal) { j.done = 1; SFX.play('win'); this.toast('Contract complete', C.grn3); } this.ui.hud(); }
@@ -113,7 +119,7 @@ class Game {
   }
   async guns(e) {
     const run = this.run, u = e.room.used, all = Object.keys(GUNS).filter(k => k !== 'side'); if (!u.gunId) { const L = new RNG(run.seed + run.floor * 71).shuffle(all.slice()).filter(k => k !== run.gun); u.gunId = L[e.slot || 0]; } const line = k => `${GUNS[k].t} Staggered enemies start the battle with ${this.gunFx(k)}.`;
-    const i = await this.ui.choose({ t: 'Gun case', img: spriteURL(gunSprite(u.gunId, run.hero)), cls: 'guns', p: `You are carrying the <b>${GUNS[run.gun].n}</b>. ${line(run.gun)}`, o: [{ l: `Take the ${GUNS[u.gunId].n}`, s: line(u.gunId) }, { l: `Keep the ${GUNS[run.gun].n}` }] }); if (i === 0) { [run.gun, u.gunId] = [u.gunId, run.gun]; SFX.play('loot'); this.toast(GUNS[run.gun].n, GUNS[run.gun].col); this.ui.hud(); }
+    const gname = k => k === 'side' && HEROES[run.hero].side ? HEROES[run.hero].side.n : GUNS[k].n, i = await this.ui.choose({ t: 'Gun case', img: spriteURL(gunSprite(u.gunId, run.hero)), cls: 'guns', p: `You are carrying the <b>${gname(run.gun)}</b>. ${line(run.gun)}`, o: [{ l: `Take the ${GUNS[u.gunId].n}`, s: line(u.gunId) }, { l: `Keep the ${gname(run.gun)}` }] }); if (i === 0) { [run.gun, u.gunId] = [u.gunId, run.gun]; SFX.play('loot'); this.toast(GUNS[run.gun].n, GUNS[run.gun].col); this.ui.hud(); }
   }
   /* what the case holds depends on how many seals you kept */
   async openVault(r) {

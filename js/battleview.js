@@ -10,13 +10,14 @@ function cardHTML(card, live) {
   const d = cardDef(card), R = ['Starter', 'Common', 'Uncommon', 'Rare'][d.ra]; let cl = '', pw = '';
   if (d.cl) { const a = live ? live.pClash(card) : { d: D(d.cl), o: {} }, q = a.o.down ? { ...a.d, s: sizeDown(a.d.s) } : a.d, m = a.o.mod || 0; cl = diceChip('clash', dStr(q, m), dMin(q, m) + '–' + dMax(q, m), m > 0 || a.o.adv ? 'good' : m < 0 || a.o.down ? 'bad' : ''); }
   if (d.p) { if (d.ty === 'atk') { const a = live ? live.pDmgExtra(card, null, false) : { q: D(d.p), x: 0 }; const x = a.x; pw = diceChip('dmg', dStr(a.q, x), dMin(a.q, x) + '–' + dMax(a.q, x), x > 0 ? 'good' : x < 0 ? 'bad' : ''); } else pw = diceChip('blk', d.p, dMin(d.p) + '–' + dMax(d.p)); }
-  return `<div class="card ${d.ty} r${d.ra}${card.up ? ' up' : ''}"><span class="cost">${d.c}</span><span class="nm">${cardName(card)}</span><img class="art" alt="" src="${artURL(d.art, d.ty)}">${cl}${pw}<p>${cardText(card)}</p><span class="ty">${{ atk: 'Attack', def: 'Defence', prog: 'Program' }[d.ty]}<s>${R}</s></span></div>`;
+  return `<div class="card ${d.ty} r${d.ra}${card.up ? ' up' : ''}"><span class="cost">${d.c}</span><span class="nm${cardName(card).length > 13 ? ' sm' : ''}">${cardName(card)}</span><img class="art" alt="" src="${artURL(d.art, d.ty)}">${cl}${pw}<p>${cardText(card)}</p><span class="ty">${{ atk: 'Attack', def: 'Defence', prog: 'Program' }[d.ty]}<s>${R}</s></span></div>`;
 }
 function keywordsFor(card) {
-  const d = cardDef(card), ids = new Set(); (d.fx || []).forEach(f => { if (f[1] === 'st') ids.add(f[3]); if (f[1] === 'mult') ids.add(f[2]); if (f[1] === 'inst' && f[2] === 'rootkit') ids.add('virus'); if (f[1] === 'inst' && f[2] === 'hive') ids.add('edge'); }); if (d.per === 'virus') ids.add('virus');
+  const d = cardDef(card), ids = new Set(); (d.fx || []).forEach(f => { if (f[1] === 'st') ids.add(f[3]); if (f[1] === 'mult') ids.add(f[2]); if (f[1] === 'inst' && f[2] === 'rootkit') ids.add('virus'); if (f[1] === 'inst' && f[2] === 'hive') ids.add('edge'); }); if (d.per === 'virus' || d.per === 'allvirus') ids.add('virus'); if (d.per === 'bleed') ids.add('bleed'); if (d.bl || (d.fx || []).some(f => f[1] === 'inst' && f[2] === 'moonless')) ids.add('iai');
   let h = [...ids].map(i => `<div>${statusIcon(i)}<b>${STATUS[i].n}</b> ${STATUS[i].t}</div>`).join('');
   if ((d.fx || []).some(f => f[1] === 'sync')) h += `<div>${icon('sync', C.cy)}<b>SYNC</b> Win clashes to earn it. Spend 2 to reroll your last clash die, or 3 to Overclock.</div>`;
   if ((d.fx || []).some(f => f[0] === 'crit')) h += `<div>${icon('dmg', C.yel)}<b>Crit</b> Win a clash with every clash die you have left on its highest face. Damage is rolled twice.</div>`;
+  if (d.per === 'combo') h += '<div><b class="k-combo">Combo</b> The cards you already played this turn. It goes back to 0 when the turn ends.</div>';
   if (d.ex) h += '<div><b>Exhaust</b> Leaves your deck until the battle ends.</div>'; if (d.pow) h += '<div><b>Install</b> Lasts all battle. The card is used up until the battle ends.</div>';
   return h;
 }
@@ -26,7 +27,7 @@ class BattleView {
   open(b, floor) {
     this.b = b; this.floor = floor; this.live = true; this.t = 0; this.skip = false; this.pops = []; this.dice = []; this.big = []; this.sparks = []; this.dim = 0; this.dimT = 0; this.shake = 0; this.arm = null; this.cards = new Map(); this.flash = 0; this.banner = null;
     this.h = this.mk('p'); this.f = b.foes.map(e => this.mk(e)); this.root.hidden = false; this.root.className = 'battle';
-    this.root.innerHTML = `<div id="foes"></div><div id="me" class="fighter"></div><div id="table" hidden></div>
+    this.root.innerHTML = `<div id="stage"><div id="foes"></div><div id="me" class="fighter"></div></div><div id="table" hidden></div>
       <button id="orb" title="Energy"></button><div id="sync"><div class="pips"></div><button id="oc" class="btn small">Overclock</button></div>
       <button id="drawp" class="pile" title="Draw pile"></button><button id="discp" class="pile" title="Discard pile"></button>
       <button id="end" class="btn big">End turn</button><div id="hand"></div><div id="bstims"></div><div id="inc"></div><div id="tipbar"></div>`;
@@ -35,10 +36,10 @@ class BattleView {
     $('#foes').innerHTML = b.foes.map(e => `<div class="foe" data-u="${e.uid}"><div class="intents"></div><button class="body" aria-label="${ENEMIES[e.id].n}"></button><div class="plate"></div></div>`).join('');
     b.foes.forEach(e => { const n = $(`.foe[data-u="${e.uid}"] .body`); n.onclick = () => this.tapFoe(e); n.onpointerenter = ev => { if (ev.pointerType === 'mouse' && !this.arm) this.tipFoe(e, n); }; n.onpointerleave = () => this.g.ui.tip(null); });
     this.root.onpointerdown = ev => { if (this.g.cine) return; if (this.b.busy) this.skip = true; else if (this.arm && ev.target === this.root) this.selfOrCancel(); };
-    this.layout(); this.home(); this.sync(true);
+    this.layout(); this.fxReset(); this.home(); this.sync(true);
   }
-  mk(e) { return { e, x: 0, y: 0, hx: 0, off: 0, oy: 0, fl: 0, sq: 1, a: 1, atk: 0, dead: false, face: e !== 'p' }; }
-  close() { this.live = false; this.root.hidden = true; this.root.innerHTML = ''; this.g.ui.tip(null); }
+  mk(e) { return { e, x: 0, hx: 0, oy: 0, fl: 0, sq: 1, sx: 1, a: 1, dead: false, face: e !== 'p', act: null, rx: 0, rv: 0, ln: 0, lv: 0, q: 0, qv: 0, up: 0, vy: 0, hurt: 0 }; }
+  close() { this.live = false; this.g.cv.style.transform = this.ct = ''; this.root.hidden = true; this.root.innerHTML = ''; this.g.ui.tip(null); }
 
   layout() {
     const VW = this.VW = this.g.vw, VH = this.VH = this.g.vh, por = this.por = VH > VW * 1.05; this.gy = Math.round(VH * (por ? .47 : .585)); this.bg = paintBackdrop(this.floor, VW, VH, this.gy);
@@ -66,7 +67,7 @@ class BattleView {
   }
   sync(full) {
     const b = this.b; if (!this.live || !$('#me')) return;
-    $('#me').innerHTML = this.bar(b.p) + `<div class="inst">${Object.keys(b.p.inst).map(k => `<span>${{ deadeye: 'Deadeye', hive: 'Hive', rootkit: 'Rootkit', bunker: 'Bunker' }[k]}</span>`).join('')}</div>`;
+    $('#me').innerHTML = this.bar(b.p) + `<div class="inst">${Object.keys(b.p.inst).map(k => `<span>${{ deadeye: 'Deadeye', hive: 'Hive', rootkit: 'Rootkit', bunker: 'Bunker', moonless: 'Moonless', bell: 'Final Bell' }[k]}</span>`).join('')}</div>`;
     for (const e of b.foes) { const n = $(`.foe[data-u="${e.uid}"]`); n.classList.toggle('dead', e.hp <= 0); n.classList.toggle('fast', !b.canOpen(e)); $('.plate', n).innerHTML = `<div class="en">${ENEMIES[e.id].n}</div>` + this.bar(e); const key = e.intents.map(i => i.uid + '|' + this.intentHTML(e, i)).join(); if (n._k !== key) { n._k = key; const box = $('.intents', n); box.innerHTML = e.intents.map(i => this.intentHTML(e, i)).join(''); [...box.children].forEach((x, i) => { const it = e.intents[i]; x.onclick = ev => { ev.stopPropagation(); this.tapIntent(e, it, x); }; x.onpointerenter = ev => { if (ev.pointerType === 'mouse') { if (this.arm && !this.drag) this.aimAt({ foe: e, intent: it, el: x }); else if (!this.arm) this.tipIntent(e, it, x); } }; x.onpointerleave = ev => { if (ev.pointerType === 'mouse') { this.g.ui.tip(null); if (!this.drag) this.aimAt(null); } }; }); } }
     this.root.querySelectorAll('.st').forEach(s => { s.onpointerenter = () => this.g.ui.tip(s, `<b>${STATUS[s.dataset.st].n}</b><p>${STATUS[s.dataset.st].t}</p>`); s.onpointerleave = () => this.g.ui.tip(null); });
     this.root.querySelectorAll('.spd').forEach(s => { const t = s.dataset.sp === 'p' ? b.p : b.foes[+s.dataset.sp]; s.onpointerenter = () => this.spdTip(t, s); s.onpointerleave = () => this.g.ui.tip(null); });
@@ -149,7 +150,7 @@ class BattleView {
   async tw(o, to, ms, e = ease.out) { const from = {}; for (const k in to) from[k] = o[k]; const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); for (;;) { const t = this.skip ? 1 : Math.min(1, (performance.now() - t0) / d); for (const k in to) o[k] = lerp(from[k], to[k], e(t)); if (t >= 1) break; await new Promise(r => requestAnimationFrame(r)); } }
   act(e) { return e === this.b.p || e === 'p' ? this.h : this.f[e.uid]; }
   top(a) { return this.gy - (a === this.h ? 32 : sprite(a.e.id).h); }
-  pop(a, t, c, sc = 2, dy = 0) { this.pops.push({ x: a.x + (Math.random() * 8 - 4), y: this.top(a) + 4 + dy, t: 0, m: .95, s: t, c, sc }); }
+  pop(a, t, c, sc = 2, dy = 0, dx = 0) { this.pops.push({ x: a.x + dx + (Math.random() * 8 - 4), y: this.top(a) - (typeof t === 'number' ? 7 * sc - 5 : -4) + dy, t: 0, m: sc < 2 && typeof t === 'number' ? .6 : .95, s: t, c, sc }); }
   spark(x, y, cols, n = 12, sp = 90) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); this.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, t: .3 + Math.random() * .3, c: cols[i % cols.length] }); } }
   say(t, col, ms = 700) { this.banner = { t, col, t0: this.t, ms: ms / 1000 }; }
   /* everyone's Speed spins, then lands */
@@ -167,13 +168,13 @@ class BattleView {
       case 'banner': this.say(d.t, d.col === 'win' ? C.grn : C.red3, 800); SFX.play(d.col === 'win' ? 'win' : 'lose'); await this.W(650); break;
       case 'draw': this.hand(); SFX.play('draw', b.hand.length); await this.W(45); break;
       case 'shuffle': SFX.play('dash'); this.sync(); break;
-      case 'play': this.sync(); SFX.play('card'); if (d.intent) { this.root.classList.add('cine'); this.dimT = .55; } await this.W(60); break;
+      case 'play': this.sync(); SFX.play('card'); if (d.intent) { this.root.classList.add('cine'); this.dimT = .55; this.focus(.12, d.foe ? (h.x + this.act(d.foe).x) / 2 : this.VW / 2); } await this.W(60); break;
       case 'clashStart': {
         const a = this.act(d.foe), cx = Math.round(this.VW / 2), gap = 10, fw = sprite(d.foe.id).w / 2; this.big = []; this.dice = []; h.lead = a.lead = 1;
         const dy = Math.round(this.por ? this.gy - 118 : Math.max(48, this.gy - 74)), wd = this.VW * (this.por ? .25 : .24), col = [{ col: C.cy, hi: C.cy3, lo: C.cy1 }, { col: C.red2, hi: C.red3, lo: C.red1 }];
         const side = (x, n, s, o, name, c) => { const q = { x, dy, n, D1: s.n ? Array.from({ length: n }, (_, i) => { const row = Math.floor(i / 6), inr = Math.min(6, n - row * 6), k = i % 6; return { n: s.s, v: s.s, x: x + (k - (inr - 1) / 2) * 20, y: dy - row * 19, set: true, max: false, alpha: .55, t0: 0, ...o }; }) : [], col: [o.col, o.hi, C.white] }; q.name = { x, y: dy - 20 - 19 * Math.floor((Math.max(1, n) - 1) / 6), s: name, c, sc: 1 }; this.dice.push(...q.D1); this.big.push(q.name); return q; };
         this.C = { cx, dy, L: side(Math.round(cx - wd), d.na, d.a.d, col[0], cardName(d.card), C.cy3), R: side(Math.round(cx + wd), d.nb, d.b.d, col[1], d.intent.mv.n, C.red3) };
-        await Promise.all([this.tw(h, { x: h.hx - 4 }, 70), this.tw(a, { x: a.hx + 4 }, 70)]); await Promise.all([this.tw(h, { x: cx - gap - 9 }, 120, ease.in), this.tw(a, { x: cx + gap + fw - 4 }, 120, ease.in)]); this.spark(cx, this.gy - 12, [C.white, C.yel, C.cy3], 14); SFX.play('clang'); this.shake = 2; await this.W(40); await Promise.all([this.tw(h, { x: cx - gap - 22 }, 100), this.tw(a, { x: cx + gap + fw + 10 }, 100)]); break;
+        this.pose('wind'); h.ln -= 5; a.ln += 7; await this.W(80); this.pose('hit'); this.dust(h.x, 6); this.dust(a.x, 6); SFX.play('dash'); await Promise.all([this.rush(h, cx - gap - 13, 130, '#4f7fd8'), this.rush(a, cx + gap + fw - 2, 130, '#a82038')]); this.star((h.x + a.x) / 2, this.gy - 17, 17, FC.gold); this.ring((h.x + a.x) / 2, this.gy - 17, 30, '#ffffff', { m: .22 }); this.chunks(cx, this.gy - 17, 14, ['#ffffff', '#ffe28a', '#9cf6ff'], { k: 'shard', sp: 210, up: 40 }); SFX.play('clang'); SFX.play('thud'); this.shake = 4; await this.stop(60); h.rv -= 110; a.rv += 110; await Promise.all([this.tw(h, { x: cx - gap - 22 }, 100), this.tw(a, { x: cx + gap + fw + 10 }, 100)]); break;
       }
       /* one roll of the clash: everything still whole is thrown again */
       case 'clashRoll': {
@@ -181,8 +182,8 @@ class BattleView {
         for (const [q, r] of [[L, d.A], [R, d.B]]) if (thrown.includes(q)) q.D1.slice(0, r.v.length).forEach((x, i) => Object.assign(x, { n: r.s, v: r.v[i], max: r.v[i] >= r.s, set: false, alpha: 1, t0: now + i * 20 }));
         this.big = [L.name, R.name]; if (d.A.alt) this.big.push({ x: L.x, y: L.name.y - 11, s: 'BEST OF 2', c: C.yel, sc: 1 }); if (d.B.alt) this.big.push({ x: R.x, y: R.name.y - 11, s: 'BEST OF 2', c: C.yel, sc: 1 }); if (d.inv) this.big.push({ x: cx, y: dy + 8, s: 'LOW WINS', c: C.pu3, sc: 1 });
         await this.settle(thrown.map((q, k) => ({ D1: q.D1.slice(0, (k ? d.B : d.A).v.length) })), first ? 260 : 170); const T = (q, r) => { const o = { x: q.x, y: dy + 13, s: String(r.total), c: C.white, sc: 2, m: r.v.length ? r.mod : 0 }; this.big.push(o); return o; }, la = T(L, d.A), lb = T(R, d.B); await this.W(first ? 190 : 130);
-        if (tie) { la.c = lb.c = C.yel; SFX.play('tie'); this.big.push({ x: cx, y: dy - 4, s: 'TIE', c: C.yel, sc: 1 }); this.spark((h.x + a.x) / 2, this.gy - 14, [C.yel, C.n6], 10); await this.W(190); break; }
-        const W1 = win ? la : lb, L1 = win ? lb : la, dir = win ? 1 : -1; W1.c = win ? C.grn : C.red3; W1.sc = 3; W1.y -= 3; L1.c = C.n5; await Promise.all([this.tw(h, { x: h.x + dir * 7 }, 70, ease.in), this.tw(a, { x: a.x + dir * 7 }, 70, ease.in)]); this.spark((h.x + a.x) / 2, this.gy - 14, [C.white, C.yel, win ? C.cy3 : C.red3], 9); SFX.play('clang'); this.shake = 2; await this.W(60); break;
+        if (tie) { la.c = lb.c = C.yel; SFX.play('tie'); this.big.push({ x: cx, y: dy - 4, s: 'TIE', c: C.yel, sc: 1 }); await this.clashSwing(d.foe, d.r, false, true); await this.W(110); break; }
+        const W1 = win ? la : lb, L1 = win ? lb : la; W1.c = win ? C.grn : C.red3; W1.sc = 3; W1.y -= 3; L1.c = C.n5; await this.clashSwing(d.foe, d.r, win); break;
       }
       /* the loser's rightmost die shatters and stays on the table as an empty shape */
       case 'clashBreak': {
@@ -196,32 +197,30 @@ class BattleView {
         await this.W(d.crit ? 380 : d.mul < 1 ? 420 : 260); this.dice = []; this.big = []; this.sync(); break;
       }
       case 'powRoll': {
-        const all = d.targets && d.targets.length > 1, t = d.kind === 'blk' ? h : d.who === 'e' ? h : this.act(d.foe), src = d.who === 'e' ? this.act(d.foe) : h, blk = d.kind === 'blk';
-        if (d.solo) { this.dimT = .3; src.lead = 1; this.say(d.intent.mv.n, C.red3, 700); await this.tw(src, { x: src.hx - 0 + 5 }, 90); }
+        const all = d.targets && d.targets.length > 1, blk = d.kind === 'blk', t = blk || d.who === 'e' ? h : d.foe ? this.act(d.foe) : this.act(d.targets[0]), src = d.who === 'e' ? this.act(d.foe) : h;
+        if (d.solo) { this.dimT = .3; this.say(d.intent.mv.n, C.red3, 700); } if (blk) this.pose((ANIM[d.card.id] || {}).w || 'guard'); else this.windUp({ ...d, card: d.who === 'e' ? null : d.card });
         const x = clamp(all ? this.VW * .66 : t.x, 48, this.VW - 48), y = Math.max(26, this.top(t) - 22); this.dice = []; const G = await this.rollGroup(d.r.v, d.r.s, d.r.mod, x, y, blk ? { col: C.bl, hi: C.cy3, lo: C.bl1 } : { col: C.org, hi: C.org3, lo: C.org1 }); await this.settle([G], d.solo ? 130 : 170);
         this.big = [{ x, y: y + 11, s: (blk ? '+' : '') + (d.half ? Math.floor(d.r.total / 2) : d.r.total), c: blk ? C.cy3 : C.yel, sc: 2, tag: d.mul < 1 ? '-' + Math.round(100 - d.mul * 100) + '%' : 0 }]; await this.W(150);
-        if (!blk) { const dir = src === h ? 1 : -1, reach = d.solo ? h.x + 26 : t.x - dir * (sprite(src === h ? g.run.hero : src.e.id).w / 2 + 12); await this.tw(src, { x: all ? this.VW * .55 : reach }, 100, ease.in); } else SFX.play('block'); if (all) this.shake = 3; setTimeout(() => { this.dice = []; this.big = []; }, this.skip ? 0 : 260); break;
+        if (blk) { h.lead = 1; await this.guard(d); } src.lead = 1; setTimeout(() => { this.dice = []; this.big = []; }, this.skip ? 0 : 200); break;
       }
-      case 'hurt': {
-        const a = this.act(d.who), dir = a === h ? -1 : 1; if (d.n > 0) { a.fl = .11; SFX.play('hit'); this.shake = Math.min(7, 2 + d.n / 5); this.pop(a, d.n, d.dot ? STATUS[d.dot].col : d.crit ? C.yel : C.white, d.n >= 18 || d.crit ? 3 : 2); this.spark(a.x, this.top(a) + 14, [C.red3, C.org, C.white], 10); if (a === h && d.n >= 10) this.flash = -.18; } else if (d.blocked) { SFX.play('block'); this.pop(a, 'BLOCK', C.cy3, 1); this.spark(a.x - dir * 8, this.top(a) + 14, [C.cy3, C.bl], 8); }
-        this.sync(); await this.W(d.n >= 15 ? 110 : 70); await this.tw(a, { x: a.x + dir * 6 }, 60); await this.W(d.dot ? 160 : 120); break;
-      }
-      case 'die': { const a = this.act(d.who); SFX.play('die'); a.dead = true; this.spark(a.x, this.gy - 14, [C.n5, C.n6, C.red2, C.yel], 26, 130); this.sync(); await this.tw(a, { a: 0, sq: .2 }, 260); break; }
+      case 'strike': await this.strike(d); break;
+      case 'cast': h.lead = 1; await this.cast(d); break;
+      case 'die': { const a = this.act(d.who); SFX.play('die'); a.dead = true; this.sync(); this.breakUp(a, d.last); await this.W(d.last ? 420 : 220); break; }
       case 'block': { const a = this.act(d.who); SFX.play('block'); a.sh = .4; this.pop(a, '+' + d.n, C.cy3, 2); this.sync(); await this.W(130); break; }
       case 'heal': { SFX.play('heal'); this.pop(this.act(d.who), '+' + d.n, C.grn, 2); this.sync(); await this.W(160); break; }
       case 'status': { const a = this.act(d.who); SFX.play('status'); this.pop(a, STATUS[d.id].n.replace(/[^A-Za-z ]/g, ' ') + ' ' + d.n, STATUS[d.id].col, 1, -8); this.sync(); await this.W(150); break; }
       case 'note': { const a = d.foe ? this.act(d.foe) : h; this.pop(a, d.t, { en: C.yel, sync: C.cy, prog: C.pu3, lose: C.red3 }[d.col] || C.white, 1, -8); this.sync(); await this.W(160); break; }
-      case 'foeBuff': { const a = this.act(d.foe); SFX.play('buff'); this.say(d.intent.mv.n, C.pu3, 650); await this.tw(a, { oy: -6 }, 90); await this.tw(a, { oy: 0 }, 110); await this.W(160); break; }
+      case 'foeBuff': { const a = this.act(d.foe); SFX.play('buff'); this.say(d.intent.mv.n, C.pu3, 650); a.qv -= 4; await this.W(90); a.vy = 110; this.aura(a, d.intent.mv.k === 'def' ? FC.cyan : FC.purple, 16); await this.W(300); break; }
       case 'phase': { SFX.play('boss'); this.flash = .25; this.shake = 6; this.say('PHASE 2', C.red3, 1000); this.sync(); this.hint(d.t); await this.W(1000); break; }
-      case 'dot': break;
-      case 'overclock': SFX.play('buff'); this.spark(h.x, this.gy - 12, [C.cy, C.yel], 20); this.pop(h, 'OVERCLOCK', C.yel, 1); this.sync(); break;
+      case 'dot': case 'inst': break;
+      case 'overclock': SFX.play('buff'); SFX.play('power'); this.aura(h, FC.gold, 24, .6); this.bolt(h.x - 12, this.gy - 50, h.x + 6, this.gy, FC.cyan, .3); this.ring(h.x, this.mid(h), 46, '#ffe28a'); this.pop(h, 'OVERCLOCK', C.yel, 1); this.sync(); break;
       case 'stim': SFX.play('loot'); this.pop(h, STIMS[d.id].n, C.white, 1); break;
       case 'endTurn': this.pick(null); this.sync(); await this.W(140); break;
       case 'exhaust': this.pop(h, 'EXHAUSTED', C.n6, 1, -4); break;
-      case 'idle': this.dimT = 0; this.dice = []; this.big = []; this.root.classList.remove('cine'); h.lead = 0; this.f.forEach(f => f.lead = 0); this.skip = false; Promise.all([this.tw(h, { x: h.hx, oy: 0 }, 130), ...this.f.map(f => this.tw(f, { x: f.hx, oy: 0 }, 130))]); this.sync(); g.tut('idle', b); break;
-      case 'end': this.sync(); this.root.classList.remove('cine'); this.dimT = 0; if (d.r === 'win') { await this.W(350); this.say('CLEARED', C.grn, 900); SFX.play('crit'); this.skip = false; await this.W(700); } else { this.h.dead = true; SFX.play('die'); await this.tw(h, { sq: .3, a: .6 }, 500); await sleep(500); } break;
+      case 'idle': this.focus(0); this.dimT = 0; this.dice = []; this.big = []; this.root.classList.remove('cine'); h.lead = 0; h.act = null; h.trail = null; h.a = 1; this.darkT = 0; this.f.forEach(f => { f.lead = 0; f.trail = null; f.sx = 1; }); this.skip = false; Promise.all([this.tw(h, { x: h.hx, oy: 0 }, 130), ...this.f.map(f => this.tw(f, { x: f.hx, oy: 0 }, 130))]); this.sync(); g.tut('idle', b); break;
+      case 'end': this.focus(0); this.sync(); this.root.classList.remove('cine'); this.dimT = 0; if (d.r === 'win') { await this.W(350); this.say('CLEARED', C.grn, 900); SFX.play('crit'); this.skip = false; await this.W(700); } else { this.h.dead = true; SFX.play('die'); h.act = 'hurt'; h.lead = 1; this.dimT = .8; this.impactFrame(120); await this.W(200); this.breakUp(h, true); await this.W(420); await sleep(500); } break;
     }
-    if (type !== 'idle' && b.phase === 'foe' && type === 'hurt') this.f.forEach(f => { if (f.x !== f.hx && !f.dead) this.tw(f, { x: f.hx }, 100); });
+    if (b.phase === 'foe' && type === 'strike') this.f.forEach(f => { if (f.x !== f.hx && !f.dead) this.tw(f, { x: f.hx }, 100); });
   }
   ask(d) {
     if (this.skip) this.skip = false; const n = el(`<div id="ask"><b>Your last die loses, ${d.A.total} to ${d.B.total}</b><div><button class="btn yes">${d.free ? 'Reroll free' : 'Reroll it <s>2 SYNC</s>'}</button><button class="btn dim no">Let it break</button></div><p>${Math.round(d.odds * 100)}% to win the clash if you do</p></div>`); this.root.appendChild(n); this.g.cine = true; this.g.tut('ask', this.b);
@@ -237,21 +236,25 @@ class BattleView {
   cycle(dir) { const c = this.arm, d = cardDef(c), L = []; if (d.cl) this.root.querySelectorAll('.intent:not(.lock)').forEach(n => { const t = this.byIntent(+n.dataset.i); if (t) L.push({ ...t, el: n }); }); if (this.b.needsFoe(c) || (d.ty === 'atk' && d.all)) this.b.alive().filter(e => d.ty !== 'atk' || this.b.canOpen(e)).forEach(e => L.push({ foe: e, el: $(`.foe[data-u="${e.uid}"] .body`) })); if (this.canSelf(c) && d.ty !== 'atk') L.push({ self: true, el: $('#me') }); if (!L.length) return; const i = this.aim ? L.findIndex(t => t.el === this.aim.el) : (dir > 0 ? -1 : 0); this.aimAt(L[(i + dir + L.length) % L.length]); }
 
   draw(g, dt) {
-    this.t += dt; const VW = this.VW, VH = this.VH, t = this.t, P = new Pen(g), sh = this.g.opt.shake ? this.shake : 0; this.shake = Math.max(0, this.shake - dt * 26); this.dim = lerp(this.dim, this.dimT, 1 - Math.pow(.0001, dt)); this.flash = Math.abs(this.flash) < .01 ? 0 : this.flash * Math.pow(.0005, dt);
-    g.save(); g.translate(Math.round((Math.random() - .5) * sh), Math.round((Math.random() - .5) * sh)); g.drawImage(this.bg, 0, 0, VW, VH); this.back(g, P, t);
-    const who = [this.h, ...this.f].sort((a, b) => (a.lead | 0) - (b.lead | 0)); let dimmed = false; const dimNow = () => { if (this.dim > .02) { g.globalAlpha = this.dim; g.fillStyle = C.ink; g.fillRect(-9, -9, VW + 18, VH + 18); g.globalAlpha = 1; } dimmed = true; };
+    this.t += dt; const VW = this.VW, VH = this.VH, t = this.t, P = new Pen(g), S = this.g.opt.shake, sh = S ? this.shake : 0, fz = this.stopT > 0 && !this.skip, fd = fz ? 0 : dt * (this.g.opt.fast ? 2 : 1); this.stopT = this.skip ? 0 : Math.max(0, this.stopT - dt);
+    this.shake = Math.max(0, this.shake - dt * 26); this.dim = lerp(this.dim, this.dimT, 1 - Math.pow(.0001, dt)); this.dark = lerp(this.dark, this.darkT, 1 - Math.pow(.00001, dt)); this.flash = Math.abs(this.flash) < .01 ? 0 : this.flash * Math.pow(.0005, dt); this.zoom *= Math.pow(.002, dt); if (this.zoom < .002) this.zoom = 0; this.kt += dt; const kk = S ? Math.exp(-this.kt * 15) * Math.cos(this.kt * 44) : 0, inv = this.inv > 0; this.inv = Math.max(0, this.inv - dt);
+    this.camera(dt); g.save(); if (this.zoom) { const z = 1 + this.zoom; g.translate(this.zx, this.zy); g.scale(z, z); g.translate(-this.zx, -this.zy); } g.translate(Math.round((Math.random() - .5) * sh + this.kx * kk), Math.round((Math.random() - .5) * sh + this.ky * kk)); if (inv) { g.fillStyle = '#0c0814'; g.fillRect(-20, -20, VW + 40, VH + 40); } else { g.drawImage(this.bg, 0, 0, VW, VH); this.back(g, P, t); if (this.dark > .02) { g.globalAlpha = this.dark * .82; g.fillStyle = '#04040a'; g.fillRect(-20, -20, VW + 40, VH + 40); g.globalAlpha = 1; } }
+    if (this.lines > 0) { const q = this.lines / .22; this.lines = Math.max(0, this.lines - dt); g.globalAlpha = q * .8; for (let i = 0; i < 46; i++) { const a = i / 46 * TAU + hash2(i, 3) * .1, r0 = VW * (.16 + hash2(i, 5) * .12), n = 16; for (let k = 0; k < n; k++) { const r = r0 + k * VW * .035, w = .5 + k * .16; P.r(this.zx + Math.cos(a) * r - w / 2, this.zy + Math.sin(a) * r * .8 - w / 2, w, w, inv ? '#ffffff' : '#cfd6e6'); } } g.globalAlpha = 1; }
+    const who = [this.h, ...this.f].sort((a, b) => (a.lead | 0) - (b.lead | 0)); let dimmed = false; const dimNow = () => { if (this.dim > .02 && !inv) { g.globalAlpha = this.dim; g.fillStyle = C.ink; g.fillRect(-20, -20, VW + 40, VH + 40); g.globalAlpha = 1; } dimmed = true; this.drawFx(g, P, 0, fd); this.drawGhosts(g, fd); };
     for (const a of who) {
-      if (a.lead && !dimmed) dimNow(); if (a.a <= 0) continue; a.fl = Math.max(0, a.fl - dt); a.sh = Math.max(0, (a.sh || 0) - dt); const id = a === this.h ? this.g.run.hero : a.e.id, s = sprite(id), x = Math.round(a.x), y = this.gy + Math.round(a.oy);
-      shadow(g, x, this.gy + 1, s.w / 2.6); if (a.a > .9) { g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; g.globalAlpha = .2; g.drawImage(lightDisc(a === this.h ? '#7fb8d0' : FOE_GLOW[id] || '#ffffff'), x - s.w * .9, this.gy - 5, s.w * 1.8, 14); g.globalAlpha = 1; g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over'; } const so = { left: a.face, frame: t * 5 + (a === this.h ? 0 : a.e.uid * 1.3), flash: a.fl > 0, alpha: a.a, sy: a.sq }; drawSprite(g, id, x, y, so); if (!so.flash) { g.globalCompositeOperation = 'lighter'; drawSprite(g, id, x, y, { ...so, glow: 1, alpha: a.a * (.45 + Math.sin(t * 5 + x) * .1) }); g.globalCompositeOperation = 'source-over'; }
-      const bl = a === this.h ? this.b.p.block : a.e.block; if (bl > 0 || a.sh > 0) { g.globalAlpha = a.sh > 0 ? .75 : .32; const w = Math.round(s.w / 2) + 4, H = s.h + 2, d = a.face ? -1 : 1; for (let i = 0; i < H; i += 1) { const k = Math.round(Math.sin(i / H * Math.PI) * 4); P.r(x + d * (w - 3 + k), y - H + i, 2, 1, i % 4 ? C.bl : C.cy3); } g.globalAlpha = 1; }
-      if (a !== this.h && a.e.phase === 2 && Math.random() < .25) this.sparks.push({ x: x + (Math.random() - .5) * s.w * .7, y: y - Math.random() * s.h, vx: 0, vy: -26, t: .5, c: C.red3 });
+      if (a.lead && !dimmed) dimNow(); this.springs(a, fd); if (a.a <= 0) { a.fl = 0; continue; } a.fl = Math.max(0, a.fl - fd); a.sh = Math.max(0, (a.sh || 0) - dt); const me = a === this.h, id = me ? this.g.run.hero : a.e.id, s = sprite(id), jig = fz && a.hurt > 0 ? (Math.floor(t * 60) % 2 ? 1.5 : -1.5) : 0, x = Math.round((a.x + a.rx + jig) * HD) / HD, y = this.gy + Math.round(a.oy - a.up);
+      shadow(g, x, this.gy + 1, s.w / 2.6 * (1 - Math.min(.5, a.up / 90))); if (a.a > .9 && !inv) { g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; g.globalAlpha = .2; g.drawImage(lightDisc(me ? '#7fb8d0' : FOE_GLOW[id] || '#ffffff'), x - s.w * .9, this.gy - 5, s.w * 1.8, 14); g.globalAlpha = 1; g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over'; }
+      const lean = a.ln * (a.face ? -1 : 1), so = { left: a.face, act: me ? (a.hurt > 0 ? 'hurt' : a.act || 'rest') : undefined, frame: t * 5 + (me ? 0 : a.e.uid * 1.3), flash: a.fl > 0, col: inv ? (a.lead || a.hurt > 0 ? '#ffffff' : '#2b2336') : undefined, alpha: a.a, sy: a.sq * (1 + a.q), sx: a.sx * (1 - a.q * .8), lean: Math.abs(lean) > .4 ? lean : 0 }; drawSprite(g, id, x, y, so); if (!so.flash && !inv) { g.globalCompositeOperation = 'lighter'; drawSprite(g, id, x, y, { ...so, glow: 1, alpha: a.a * (.45 + Math.sin(t * 5 + x) * .1) }); g.globalCompositeOperation = 'source-over'; }
+      const bl = me ? this.b.p.block : a.e.block; if ((bl > 0 || a.sh > 0) && !inv) { g.globalAlpha = a.sh > 0 ? .75 : .32; const w = Math.round(s.w / 2) + 4, H = s.h + 2, d = a.face ? -1 : 1; for (let i = 0; i < H; i += 1) { const k = Math.round(Math.sin(i / H * Math.PI) * 4); P.r(x + d * (w - 3 + k), y - H + i, 2, 1, a.sh > .25 ? C.white : i % 4 ? C.bl : C.cy3); } g.globalAlpha = 1; }
+      if (!me && a.e.phase === 2 && Math.random() < .25) this.sparks.push({ x: x + (Math.random() - .5) * s.w * .7, y: y - Math.random() * s.h, vx: 0, vy: -26, t: .5, c: C.red3 });
+      if (me && this.b.p.st.iai > 0 && !inv) for (let i = 0; i < this.b.p.st.iai; i++) { const q = t * 2.2 + i / this.b.p.st.iai * TAU, f = Math.sin(q); const X = x + Math.cos(q) * 20, Y = this.gy - 15 + f * 4; g.globalAlpha = f > 0 ? 1 : .55; P.r(X - 1, Y - 4, 2, 7, '#4f7fd8').r(X - .5, Y - 5, 1, 8, '#ffffff').r(X - 1.5, Y + 2, 3, 1, '#ffe28a'); g.globalAlpha = 1; }
     }
-    if (!dimmed && this.dim > .02) dimNow();
+    if (!dimmed) dimNow(); this.drawFx(g, P, 1, fd); this.sweepFx();
     if (this.arm && this.drag && this.mx != null) { const k = this.g.px, r = this.root.getBoundingClientRect(), n = this.cards.get(this.arm), q = n && n.getBoundingClientRect(); if (q) { const x0 = (q.left + q.width / 2 - r.left) / k, y0 = (q.top - r.top) / k, x1 = (this.mx - r.left) / k, y1 = (this.my - r.top) / k, cx = x0, cy = Math.min(y0, y1) - 24, col = this.aim ? C.yel : C.n6; for (let i = 0; i <= 14; i++) { const u = i / 14, X = (1 - u) ** 2 * x0 + 2 * (1 - u) * u * cx + u * u * x1, Y = (1 - u) ** 2 * y0 + 2 * (1 - u) * u * cy + u * u * y1, z = i === 14 ? 5 : 3; P.r(X - z / 2 - 1, Y - z / 2 - 1, z + 2, z + 2, C.ink).r(X - z / 2, Y - z / 2, z, z, (i + Math.floor(t * 12)) % 3 ? col : C.white); } } }
-    for (const s of this.sparks) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 160 * dt; P.r(s.x, s.y, s.t > .3 ? 2 : 1, s.t > .3 ? 2 : 1, s.c); } this.sparks = this.sparks.filter(s => s.t > 0);
+    for (const s of this.sparks) { s.t -= fd; s.x += s.vx * fd; s.y += s.vy * fd; s.vy += 160 * fd; P.r(s.x, s.y, s.t > .3 ? 2 : 1, s.t > .3 ? 2 : 1, s.c); } this.sparks = this.sparks.filter(s => s.t > 0);
     const now = performance.now(); for (const d of this.dice) { if (d.gone) { const q = d.gone > now ? 1 - (d.gone - now) / 90 : 0; if (d.gone > now) drawDie(g, d.n, d.v, d.x + (Math.random() - .5) * 4, d.y, { ...d, sc: 1 + q * .25 }); else drawDie(g, d.n, null, d.x, d.y, { col: C.n4, turn: 0, alpha: .5, sc: .8 }); } else if (!d.set) { const f = Math.floor((now - d.t0) / 50); if (f !== d.f) { d.f = f; d.rv = 1 + Math.floor(Math.random() * d.n); if (Math.random() < .3) SFX.play('tick'); } drawDie(g, d.n, d.rv, d.x + Math.sin(now / 40 + d.x) * 1.5, d.y - Math.abs(Math.sin(now / 90 + d.x)) * 7, { ...d, turn: 1 + f % 7 }); } else drawDie(g, d.n, d.v, d.x, d.y, d); }
     for (const b of this.big) { pxText(g, b.s, b.x, b.y, b.c, b.sc); if (b.m) pxText(g, (b.m > 0 ? '+' : '') + b.m, b.x + txtW(b.s, b.sc) / 2 + 4, b.y + (b.sc > 2 ? 9 : 4), C.n6, 1, 0); if (b.tag) pxText(g, b.tag, b.x + txtW(b.s, b.sc) / 2 + 5, b.y + 4, C.red3, 1, 0); }
-    for (const p of this.pops) { p.t += dt; const u = p.t / p.m; g.globalAlpha = u > .75 ? (1 - u) * 4 : 1; pxText(g, p.s, clamp(p.x, txtW(p.s, p.sc) / 2 + 2, VW - txtW(p.s, p.sc) / 2 - 2), p.y - ease.out(Math.min(1, u * 1.6)) * 16, p.c, p.sc); g.globalAlpha = 1; } this.pops = this.pops.filter(p => p.t < p.m);
+    for (const p of this.pops) { p.t += dt; const u = p.t / p.m; g.globalAlpha = u > .75 ? (1 - u) * 4 : 1; const sc = p.sc + (typeof p.s === 'number' && p.t < .07 ? 1 : 0); pxText(g, p.s, clamp(p.x, txtW(p.s, sc) / 2 + 2, VW - txtW(p.s, sc) / 2 - 2), p.y - (sc - p.sc) * 3 - ease.out(Math.min(1, u * 1.6)) * 16, p.t < .05 ? C.white : p.c, sc); g.globalAlpha = 1; } this.pops = this.pops.filter(p => p.t < p.m);
     if (this.banner) { const u = (t - this.banner.t0) / this.banner.ms; if (u >= 1) this.banner = null; else { const s = String(this.banner.t).replace(/[^A-Za-z0-9 !+?-]/g, ' '), sc = txtW(s, 3) < VW - 20 ? 3 : txtW(s, 2) < VW - 12 ? 2 : 1, y = Math.round(this.por ? VH * .13 : VH * .2), a = u < .12 ? u / .12 : u > .85 ? (1 - u) / .15 : 1; g.globalAlpha = a * .8; P.r(0, y - 7 * sc / 2 - 5, VW, 7 * sc + 10, C.ink).r(0, y - 7 * sc / 2 - 5, VW, 1, this.banner.col).r(0, y + 7 * sc / 2 + 4, VW, 1, this.banner.col); g.globalAlpha = a; pxText(g, s, VW / 2, y - 7 * sc / 2, this.banner.col, sc); g.globalAlpha = 1; } }
     if (this.flash) { g.globalAlpha = Math.min(.7, Math.abs(this.flash) * 3); g.fillStyle = this.flash > 0 ? C.white : C.red2; g.fillRect(-9, -9, VW + 18, VH + 18); g.globalAlpha = 1; }
     g.restore();

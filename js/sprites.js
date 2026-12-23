@@ -4,7 +4,7 @@
 const TAU = Math.PI * 2;
 /* one leg: hip x,y to a boot on the ground line, swinging while running */
 function leg(d, q, x, y, gy, side, m, boot, r = 3.2, o = {}) {
-  const run = q.run >= 0, a = run ? q.run * TAU + (side ? Math.PI : 0) : 0, sw = run ? Math.sin(a) * 5 : 0, up = run ? Math.max(0, Math.cos(a)) * 4 : 0, fx = x + sw, fy = gy - up, kx = (x + fx) / 2 + (run ? 1.5 : .4), ky = (y + fy) / 2;
+  const run = q.run >= 0, a = run ? q.run * TAU + (side ? Math.PI : 0) : 0, sw = run ? Math.sin(a) * 5 : 0, up = run ? Math.max(0, Math.cos(a)) * 4 : 0, fx = x + sw + (o.dx || 0), fy = gy - up, kx = (x + fx) / 2 + (run ? 1.5 : .4), ky = (y + fy) / 2;
   d.cap(x, y, kx, ky, r, r * .92, m, { t: side ? -.7 : 0 }).cap(kx, ky, fx, fy - 4, r * .92, r * .82, m, { t: side ? -.7 : 0, seam: 0 });
   d.box(Math.round(fx - r - .5), Math.round(fy - 5), Math.round(r * 2 + 4), 6, boot, { r: 2, b: 2, t: side ? -.6 : 0 }).k(Math.round(fx - r), Math.round(fy), Math.round(fx + r + 3), Math.round(fy), -1.6); if (o.trim) d.r(Math.round(fx - r + 1), Math.round(fy - 5), Math.round(r * 2), 1, o.trim, 3);
 }
@@ -32,73 +32,6 @@ const CYBORG = ['..PPPPp...', '.pPPPPPPp.', '.pKKKKKKp.', 'pKKKKKKKKp', 'PKdcccd
 function lens(d, x, y, c = ['#0d5f7c', '#2fd0ee', '#efffff']) { CYBORG.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const k = r[i], X = x + i, Y = y + j; if (k === 'd' || k === 'c' || k === 'C') d.g(X, Y, 1, 1, c['dcC'.indexOf(k)]); else if (k !== '.') d.r(X, Y, 1, 1, k === 'K' ? INK : M.steel, { K: 3, P: 4.45, p: 3.4, x: 1.4 }[k], { on: 0 }); } }); }
 /* a lock of hair: a tapering stroke through three points with a hard highlight */
 function lock(d, m, x0, y0, x1, y1, x2, y2, r = 3, t = 0, hi = 1) { d.cap(x0, y0, x1, y1, r, r * .9, m, { t }).cap(x1, y1, x2, y2, r * .9, .5, m, { t, seam: 0 }); if (hi) d.k(Math.round(x0 - r * .3), Math.round(y0 + 1), Math.round(x1 - r * .3), Math.round(y1 - 1), 1.3 * hi); return d; }
-
-/* ---------- Heroes ---------- */
-M.navy = mat('060814 0b1130 121d49 1c2f6c 3156a6 86b4f4', .1);
-defSprite('tavi', 56, 63, (d, q) => {
-  const b = q.b, wag = Math.round(Math.sin(q.f / 2 * Math.PI) * 1.5), run = q.run >= 0, fl = run ? -4 : 0; d.dith = .06;
-  // hair and scarf streaming behind
-  d.poly([15, 9 + b, 7, 19 + b, 9, 22 + b, 4, 31 + b, 7, 32 + b, 1 + wag, 43 + b + fl, 8 + wag, 41 + b + fl, 6 + wag, 49 + b + fl, 14 + wag, 45 + b + fl, 17, 50 + b, 22, 40 + b, 24, 14 + b], M.navy, { b: 3, t: -.9 });
-  d.l(9, 25 + b, 5 + wag, 38 + b + fl, M.navy, 1).l(14, 26 + b, 10 + wag, 43 + b + fl, M.navy, 1).l(11, 23 + b, 7 + wag, 38 + b + fl, M.navy, 3.4).l(16, 30 + b, 14, 42 + b, M.navy, 3.2);
-  leg(d, q, 31, 47, 61, 1, M.black, M.iron, 3.3); leg(d, q, 23, 47, 61, 0, M.black, M.iron, 3.3, { trim: M.orange });
-  d.cap(36, 38 + b, 39, 43 + b, 2.5, 2.3, M.black, { t: .3 });                                     // far arm
-  d.poly([19, 34 + b, 36, 34 + b, 38, 45, 38, 51, 31, 49, 28, 52, 24, 49, 17, 51, 16, 44], M.black, { b: 4, c: .5, t: .9 });             // courier coat
-  d.gap(29, 37 + b, 29, 50).k(20, 40 + b, 23, 46, -1).k(36, 39 + b, 33, 46, -1).r(18, 47, 20, 1, M.orange, 3).r(31, 40 + b, 5, 3, M.gun, 2).g(32, 41 + b, 2, 1, '#46e6f5');
-  d.l(18, 36 + b, 33, 46, M.orange, 2.6, 2).r(24, 40 + b, 3, 3, M.brass, 3.5);                       // strap
-  d.box(8, 36 + b, 10, 12, M.hazard, { r: 2, b: 2, t: -.5 }).wear(3, .14).k(8, 41 + b, 17, 41 + b, -2).r(11, 43 + b, 3, 3, M.black, 1.4);   // parcel
-  d.cap(18, 39 + b, 16, 45 + b, 3, 2.8, M.black, { t: .9 }).r(14, 43 + b, 5, 1, M.orange, 3).ball(16.5, 47 + b, 2.6, 2.6, M.gun);
-  // head
-  d.poly([9, 22 + b, 9, 12 + b, 15, 4 + b, 25, 0 + b, 35, 1 + b, 42, 7 + b, 45, 17 + b, 43, 29 + b, 38, 34 + b, 16, 34 + b, 11, 30 + b], M.navy, { b: 5, t: -1.1 }); face(d, 21, 14 + b, { iris: ['#3a1f1a', '#b5652a', '#ffd08a'] }); lens(d, 20, 15 + b);
-  d.poly([17, 31 + b, 23, 32 + b, 30, 30 + b, 38, 30 + b, 41, 34 + b, 35, 37 + b, 22, 38 + b, 15, 35 + b, 5, 37 + b + wag, 1, 34 + b + wag, 8, 32 + b + wag], M.wine, { b: 2, t: .5 }).k(22, 35 + b, 36, 33 + b, -1.2).k(6, 35 + b + wag, 15, 33 + b, -1);           // scarf
-  // crown, fringe and side locks
-  d.poly([10, 24 + b, 9, 13 + b, 15, 4 + b, 25, 0 + b, 35, 1 + b, 42, 7 + b, 45, 17 + b, 43, 26 + b, 41, 17 + b, 38, 12 + b, 37, 17 + b, 34, 11 + b, 32, 16 + b, 30, 20 + b, 29, 13 + b, 25, 16 + b, 23, 12 + b, 19, 18 + b, 17, 27 + b, 14, 24 + b], M.navy, { b: 3, c: .35, t: -.1 });
-  lock(d, M.navy, 41, 15 + b, 42, 26 + b, 39, 38 + b, 2.2, -.2, 0); lock(d, M.navy, 18, 20 + b, 18, 29 + b, 21, 40 + b, 2.2, .1, 0);
-  for (const [x0, y0, x1, y1, t] of [[17, 9, 21, 5, 4.4], [18, 11, 24, 5, 4.4], [27, 3, 31, 3, 4.4], [29, 5, 35, 5, 4.4], [37, 7, 40, 10, 4.4], [20, 8, 22, 6, 5], [31, 4, 33, 4, 5], [42, 19, 42, 24, 4.4], [18, 24, 18, 28, 4.4], [12, 14, 13, 11, 3.4]]) d.l(x0, y0 + b, x1, y1 + b, M.navy, t);
-  for (const [x0, y0, x1, y1] of [[25, 2, 21, 12], [29, 1, 29, 11], [34, 3, 36, 12], [15, 8, 13, 20], [39, 8, 42, 16]]) d.l(x0, y0 + b, x1, y1 + b, M.navy, 1);
-  d.ball(13, 22 + b, 4, 5, M.iron, { t: .6 }).ball(13, 22 + b, 2.2, 3, M.black).g(12, 21 + b, 2, 3, '#2fd0ee').cap(11, 18 + b, 8, 9 + b, 1, .7, M.steel).g(7, 7 + b, 2, 2, q.f % 2 ? '#46e6f5' : '#14606e');       // ear unit
-}, { rim: '#2a62a8' });
-M.umber = mat('0c0608 1f0f12 3b1d1c 633226 995638 dd9a5e', .1);
-defSprite('brickell', 60, 60, (d, q) => {
-  const b = q.b;
-  leg(d, q, 31, 43, 58, 1, M.denim, M.black, 4.2); leg(d, q, 20, 43, 58, 0, M.denim, M.black, 4.2, { trim: M.steel });
-  d.cap(12, 32 + b, 8, 43 + b, 4.6, 3.8, M.hazard, { t: -.4 }).ball(8, 46 + b, 3.6, 3.4, SKIN.brown, { t: .6 }).k(6, 47 + b, 10, 48 + b, -1);
-  d.poly([10, 27 + b, 37, 26 + b, 41, 36 + b, 40, 47, 33, 45, 25, 48, 17, 45, 9, 49, 8, 38 + b], M.hazard, { b: 5, c: .4 }).wear(4, .08);     // heavy coat
-  d.poly([24, 28 + b, 34, 28 + b, 32, 47, 26, 47], M.black, { b: 2, t: .8 }).r(25, 39, 9, 3, M.iron, 3).r(28, 39, 3, 3, M.brass, 4).k(27, 32 + b, 32, 33 + b, .9).k(27, 35 + b, 32, 36 + b, .9);
-  d.gap(23, 30 + b, 24, 46).k(35, 30 + b, 34, 45, -1.8).k(14, 38 + b, 19, 43, -1).k(12, 41, 16, 46, -1).r(11, 43, 12, 2, M.white, 3.6).r(35, 42, 5, 2, M.white, 3.6);
-  d.k(13, 32 + b, 20, 33 + b, -1.2).r(14, 34 + b, 6, 4, M.black, 1.6).p(15, 35 + b, M.hazard, 4).p(18, 35 + b, M.hazard, 4).r(15, 37 + b, 4, 1, M.hazard, 4);
-  d.dith = .06;
-  d.ball(8, 10 + b, 6.5, 6.5, M.umber, { t: .2 }).l(5, 7 + b, 9, 5 + b, M.umber, 4).l(4, 11 + b, 8, 15 + b, M.umber, 1).l(8, 9 + b, 12, 14 + b, M.umber, 1);          // bun
-  d.poly([9, 18 + b, 11, 7 + b, 18, 1 + b, 28, 0 + b, 37, 4 + b, 41, 13 + b, 40, 25 + b, 36, 29 + b, 16, 29 + b, 11, 26 + b], M.umber, { b: 5, t: -.9 }); face(d, 20, 12 + b, { skin: SKIN.brown, iris: ['#4a2a0c', '#c98a24', '#ffe08a'], blush: '#b5623f', lip: '#5a1f1c', under: '#5c2a1c' });
-  d.r(21, 24 + b, 4, 3, M.white, 4.4, { on: 0 }).r(22, 25 + b, 2, 1, M.white, 3);                                                       // plaster on the cheek
-  d.poly([9, 24 + b, 9, 11 + b, 15, 3 + b, 26, 0 + b, 36, 3 + b, 41, 11 + b, 41, 22 + b, 38, 14 + b, 36, 17 + b, 33, 12 + b, 28, 16 + b, 24, 13 + b, 20, 18 + b, 18, 28 + b, 13, 27 + b], M.umber, { b: 3, c: .35 });
-  for (const [x0, y0, x1, y1, t] of [[17, 5, 21, 3, 4.3], [25, 2, 30, 2, 4.3], [33, 4, 36, 6, 4.3], [13, 17, 14, 23, 3.6], [17, 19, 17, 25, 4.3], [40, 14, 40, 19, 3.8]]) d.l(x0, y0 + b, x1, y1 + b, M.umber, t); d.l(16, 15 + b, 15, 25 + b, M.umber, 1).l(24, 1 + b, 21, 6 + b, M.umber, 1).l(31, 2 + b, 32, 6 + b, M.umber, 1);
-  d.poly([10, 8 + b, 24, 6 + b, 40, 7 + b, 40, 11 + b, 25, 10 + b, 10, 13 + b], M.teal, { b: 1.5, t: .3 }).poly([10, 10 + b, 1, 14 + b, 3, 19 + b, 7, 15 + b, 10, 14 + b], M.teal, { t: -.3 }).g(31, 8 + b, 4, 2, '#5ff0ff');
-  d.ball(14.5, 21 + b, 2.2, 3, M.steel).p(14, 20 + b, M.steel, 5).dith = .22;
-  d.cap(38, 32 + b, 45, 35 + b, 5.4, 5, M.gun).k(41, 29 + b, 40, 38 + b, -2).ball(37, 31 + b, 5.6, 5.6, M.hazard).rivets(35, 29 + b, 39, 33 + b);   // breaker arm
-  d.box(42, 32 + b, 18, 19, M.gun, { r: 4, b: 4 }).wear(7, .08).box(41, 36 + b, 7, 12, M.steel, { r: 2, b: 2 }).box(49, 33 + b, 11, 5, M.steel, { r: 2, b: 2 }).box(49, 38 + b, 11, 5, M.steel, { r: 2, b: 2 }).box(49, 43 + b, 11, 5, M.steel, { r: 2, b: 2 });
-  d.r(42, 39 + b, 4, 6, M.black, 0).g(43, 40 + b, 2, 4, q.f % 2 ? '#ff8a3a' : '#ff5a22').rivets(45, 34 + b, 47, 49 + b);
-}, { rim: '#c23a5e' });
-defSprite('ansel', 56, 62, (d, q) => {
-  const b = q.b, fl = [0, -2, -3, -1, -1, -2][q.f] || 0, run = q.run >= 0, sw = run ? Math.round(Math.sin(q.run * TAU) * 2) : 0;
-  leg(d, q, 27, 47, 60, 1, M.black, M.iron, 3.2, { trim: M.purple }); leg(d, q, 19, 47, 60, 0, M.black, M.iron, 3.2, { trim: M.purple });
-  d.poly([12, 28 + b, 35, 28 + b, 38, 42, 36 + sw, 52, 32, 49, 28 + sw, 54, 23, 50, 18 + sw, 55, 14, 50, 7 + sw, 54, 8, 42], M.purple, { b: 5, c: .55 });    // torn cloak
-  for (const [x, y, u, v] of [[15, 34, 12, 52], [21, 36, 19, 51], [32, 35, 33, 49]]) d.k(x, y + b, u + sw, v, -1.3).k(x + 1, y + b, u + 1 + sw, v, .7);
-  d.poly([22, 32 + b, 31, 32 + b, 32, 50, 25, 50], M.black, { b: 2, t: .8 }).r(23, 39 + b, 9, 2, M.iron, 3).r(26, 39 + b, 3, 2, M.brass, 4).k(27, 34 + b, 28, 38 + b, .8);
-  for (let i = 0; i < 3; i++) d.g(25 + i, 43 + i * 2, 2, 1, i % 2 ? '#1e8fa3' : '#33d6e6');
-  d.cap(35, 34 + b, 41, 37 + b, 3.4, 3, M.purple).ball(43, 37 + b, 2.6, 2.4, SKIN.pale, { t: .8 });
-  d.dith = .08; d.poly([12, 6 + b, 3, 9 + b, 0, 18 + b, 5, 21 + b, 8, 17 + b, 12, 17 + b], M.purple, { t: -.7 });                    // hood, with its tail hanging behind
-  d.poly([4, 24 + b, 5, 12 + b, 11, 4 + b, 20, 0 + b, 31, 0 + b, 38, 4 + b, 43, 13 + b, 42, 26 + b, 36, 33 + b, 24, 35 + b, 11, 33 + b], M.purple, { b: 7, c: .4, t: -.4 });
-  d.k(9, 10 + b, 8, 24 + b, -1).k(14, 4 + b, 10, 16 + b, 1.2).k(20, 2 + b, 13, 11 + b, -1).k(28, 2 + b, 20, 5 + b, 1.2).l(17, 3 + b, 13, 8 + b, M.purple, 4.4).l(24, 1 + b, 29, 1 + b, M.purple, 4.4);
-  d.poly([16, 12 + b, 23, 5 + b, 34, 5 + b, 40, 12 + b, 40, 27 + b, 34, 32 + b, 22, 32 + b, 16, 26 + b], M.black, { b: 3, t: -1 });
-  face(d, 20, 13 + b, { iris: ['#4a2f6b', '#8f78c4', '#e0d4ff'], lip: '#8c4358' });
-  d.r(30, 17 + b, 7, 2, INK, 3).r(31, 19 + b, 6, 4, M.iron, 2, { on: 0 }).r(30, 23 + b, 6, 1, M.steel, 3.6).g(32, 19 + b, 3, 4, '#1fa7b8').g(32, 20 + b, 2, 2, '#e4ffff').r(36, 18 + b, 2, 6, M.steel, 3.8);          // the counting eye
-  d.poly([16, 27 + b, 15, 17 + b, 19, 9 + b, 27, 5 + b, 35, 6 + b, 40, 12 + b, 40, 17 + b, 37, 12 + b, 35, 16 + b, 32, 12 + b, 28, 17 + b, 26, 12 + b, 22, 18 + b, 20, 23 + b, 21, 34 + b, 17, 31 + b], M.white, { b: 2, c: .3, t: .4 });   // white hair
-  d.l(24, 8 + b, 20, 15 + b, M.white, 2).l(29, 7 + b, 28, 13 + b, M.white, 2).l(34, 8 + b, 35, 13 + b, M.white, 2).l(18, 17 + b, 18, 28 + b, M.white, 2.2).l(21, 9 + b, 18, 14 + b, M.white, 5).l(27, 7 + b, 25, 10 + b, M.white, 5).l(32, 7 + b, 32, 10 + b, M.white, 5);
-  lock(d, M.white, 38, 16 + b, 39, 24 + b, 37, 33 + b, 1.6, .1, 0);
-  d.box(18, 29 + b, 20, 6, M.black, { r: 2, b: 2, t: .9 }).k(20, 32 + b, 36, 32 + b, -1).dith = .22;              // collar
-  d.poly([41, 24 + fl, 48, 20 + fl, 55, 24 + fl, 55, 32 + fl, 48, 36 + fl, 41, 32 + fl], M.bone, { b: 1, c: .3 }).poly([41, 24 + fl, 48, 20 + fl, 55, 24 + fl, 48, 28 + fl], M.bone, { b: 1, t: 1.4, seam: 0 }).poly([41, 25 + fl, 48, 28 + fl, 48, 36 + fl, 41, 32 + fl], M.bone, { b: 1, t: -1, seam: 0 });   // floating die
-  d.g(47, 23 + fl, 3, 2, '#ff3355').g(43, 28 + fl, 2, 2, '#c81f42').g(45, 31 + fl, 2, 2, '#c81f42').g(51, 29 + fl, 2, 2, '#ff3355');
-}, { rim: '#c02c74' });
 
 /* ---------- Floor 1: Gutter Market ---------- */
 defSprite('skitter', 38, 30, (d, q) => {
@@ -406,5 +339,3 @@ const bullseye = (a, b, glow) => d => { d.box(11, 24, 6, 14, M.iron, { r: 1, b: 
 defSprite('target', 28, 40, bullseye(M.red, M.white, '#ffd9d0'), { rim: '#ff6a7a' }); defSprite('target_gold', 28, 40, bullseye(M.brass, M.hazard, '#fff6c8'), { rim: '#ffd36a' });
 defSprite('target_no', 28, 40, d => { d.box(11, 24, 6, 14, M.iron, { r: 1, b: 2 }).box(5, 35, 18, 5, M.gun, { r: 2, b: 2 }).box(1, 1, 26, 25, M.teal, { r: 5, b: 3 }).l(8, 8, 19, 19, M.white, 4, 3).l(19, 8, 8, 19, M.white, 4, 3).g(2, 23, 24, 1, '#2fd6c4'); }, { rim: '#2fd6c4' });
 defSprite('courier', 48, 34, (d, q) => { const s = q.f % 2; d.cap(7, 9, 41, 9, 1.6, 1.6, M.iron); for (const x of [6, 42]) d.box(x - 3, 6, 6, 7, M.gun, { r: 1, b: 2 }).r(x - (s ? 9 : 5), 4, s ? 18 : 10, 1, M.steel, 3.6, { on: 0 }).r(x - (s ? 5 : 9), 3, s ? 10 : 18, 1, M.steel, 2, { on: 0 }); d.ball(24, 11, 11, 8, M.hazard).wear(3, .08).box(14, 9, 20, 5, M.black, { r: 2, b: 1 }).g(17, 10, 5, 3, '#46e6f5').g(26, 10, 5, 3, '#46e6f5').g(18, 10, 2, 1, '#eaffff').g(27, 10, 2, 1, '#eaffff').g(23, 3, 2, 2, s ? '#ff4a3a' : '#6d1018').cap(16, 18, 15, 22, 1, 1, M.iron).cap(32, 18, 33, 22, 1, 1, M.iron).box(12, 20, 24, 14, M.crt, { r: 1, b: 2, t: .5 }).r(22, 20, 4, 14, M.red, 2.8).r(15, 24, 5, 3, M.white, 3.4); }, { rim: '#2fb6c9', still: 1 });
-
-const HERO_IDS = ['tavi', 'brickell', 'ansel'];

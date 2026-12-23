@@ -2,8 +2,8 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = ['util', 'data', 'battle'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const ctx = { console, setTimeout, Math, Promise }; vm.createContext(ctx);
-vm.runInContext(src + '\nthis.G={RNG,Battle,CARDS,ENEMIES,GROUPS,HEROES,RELICS,FIELD,GUNS,DRINKS,cardDef,dAvg,D,clamp};', ctx);
-const { RNG, Battle, CARDS, ENEMIES, GROUPS, HEROES, RELICS, FIELD, GUNS, DRINKS, cardDef, dAvg } = ctx.G;
+vm.runInContext(src + '\nthis.G={RNG,Battle,CARDS,ENEMIES,GROUPS,HEROES,RELICS,FIELD,GUNS,DRINKS,OWN,cardDef,dAvg,D,clamp};', ctx);
+const { RNG, Battle, CARDS, ENEMIES, GROUPS, HEROES, RELICS, FIELD, GUNS, DRINKS, OWN, cardDef, dAvg } = ctx.G;
 const N = +process.argv[2] || 200, POLICY = process.argv[3] || 'mix';
 const mid = r => r ? (r[0] + r[1]) / 2 : 0;
 
@@ -14,8 +14,9 @@ function best(b) {
   for (const c of b.hand) {
     if (!b.canPlay(c)) continue; const d = cardDef(c), cost = d.c;
     let fxv = 0; for (const f of d.fx || []) { const e = b.alive()[0], w = f[0] === 'win' ? 0.6 : f[0] === 'crit' ? 0.15 : f[0] === 'lose' ? 0.35 : 1; const [, op, a, s, n] = f;
-      if (op === 'st') fxv += w * n * ({ virus: 2.2, breach: 2.5, jammed: 2, wired: 3, corrupt: 1.2, aim: 1.4, slow: b.hand.some(h => cardDef(h).ty === 'atk') && e && !b.canOpen(e) ? 2 : .6, haste: b.alive().some(t => !b.canOpen(t)) && b.hand.some(h => cardDef(h).ty === 'atk') ? 3 : .5, edge: 4, brownout: 2.5 }[s] || 1) * (a === 'all' ? b.alive().length : 1);
+      if (op === 'st') fxv += w * n * ({ iai: b.hand.some(h => cardDef(h).bl) ? 3.4 : 2.6, bleed: 2, volt: 3.5, virus: 2.2, breach: 2.5, jammed: 2, wired: 3, corrupt: 1.2, aim: 1.4, slow: b.hand.some(h => cardDef(h).ty === 'atk') && e && !b.canOpen(e) ? 2 : .6, haste: b.alive().some(t => !b.canOpen(t)) && b.hand.some(h => cardDef(h).ty === 'atk') ? 3 : .5, edge: 4, brownout: 2.5 }[s] || 1) * (a === 'all' ? b.alive().length : 1);
       if (op === 'draw') fxv += w * 3 * a; if (op === 'en') fxv += w * 4 * a; if (op === 'hp') fxv += w * a * V; if (op === 'dmg') fxv += w * 5; if (op === 'inst') fxv += b.turn < 4 ? 9 : 2; if (op === 'mult') fxv += 1.5; if (op === 'sync') fxv += w * 2; }
+    if (b.hand.some(h => h !== c && cardDef(h).per === 'combo' && cardDef(h).c + cost <= b.p.energy)) fxv += 2;
     const val = (e, it) => { const p = b.preview(c, e, it); if (p.slow) return -1; const kp = it ? p.keep : 1; let s = 0; const dealt = kp * (e ? Math.min(mid(p.deal), e.hp + 4) * (d.all ? b.alive().length * .9 : 1) + (mid(p.deal) * kp >= e.hp + e.block ? 6 + e.intents.length * 4 : 0) : 0);
       if (it) { const take = mid(p.take) || 5, open = !b.canOpen(e) && b.hand.some(h => h !== c && cardDef(h).ty === 'atk' && cardDef(h).c <= b.p.energy - cost) ? 2 : 0; s = p.win * (dealt + take * V + 2.5 + fxv + open) + p.lose * ((1 - p.takeKeep) * take * V - (d.ty === 'atk' ? 1.5 : 0)); if (d.ty === 'def') s += p.win * Math.min(mid(p.block) * kp, Math.max(0, need - take)) * V + p.lose * mid(p.block) / 2 * V; }
       else if (d.ty === 'atk') s = dealt + fxv; else if (d.ty === 'def') s = Math.min(mid(p.block), need + 1) * V + fxv; else s = fxv;
@@ -40,11 +41,11 @@ async function fight(run, group, rng, start, st, prep) {
   if (!b.over) b.over = 'lose';
   run.hp = b.p.hp; st.turns.push(b.turn); st.cl += b.stats.clash; st.w += b.stats.win; return b.over === 'win';
 }
-const POOL = r => Object.keys(CARDS).filter(k => CARDS[k].ra === r);
-const ARCH = { tavi: ['needle', 'lash', 'nanite', 'drones', 'storm', 'sharpen', 'syncstr', 'slip'], brickell: ['riot', 'riposte', 'counter', 'holdline', 'firewall', 'charge', 'shrapnel', 'trip'], ansel: ['rail', 'snap', 'gyro', 'magnum', 'killshot', 'loaded', 'deadeye', 'double'] };
+const POOL = (r, h) => Object.keys(CARDS).filter(k => CARDS[k].ra === r && (!CARDS[k].h || CARDS[k].h === h));
+const NICE = ['syncstr', 'double', 'slip', 'baton', 'parry', 'trip'];
 function pickCard(run, rng, hero, elite) {
-  const o = []; while (o.length < 3) { const r = +rng.weighted(elite ? { 1: 40, 2: 45, 3: 15 } : { 1: 62, 2: 31, 3: 7 }), k = rng.pick(POOL(r)); if (!o.includes(k)) o.push(k); }
-  const sc = k => (ARCH[hero].includes(k) ? 5 : 0) + CARDS[k].ra + (CARDS[k].ty === 'prog' ? -1.5 : 0) + rng.next() * 2;
+  const o = []; while (o.length < 3) { const r = +rng.weighted(elite ? { 1: 40, 2: 45, 3: 15 } : { 1: 62, 2: 31, 3: 7 }), P = POOL(r, hero), own = P.filter(x => CARDS[x].h), k = rng.pick(own.length && rng.chance(OWN) ? own : P); if (!o.includes(k)) o.push(k); }
+  const sc = k => (CARDS[k].h ? 5 : NICE.includes(k) ? 1.5 : 0) + CARDS[k].ra + (CARDS[k].ty === 'prog' ? -1.5 : 0) + rng.next() * 2;
   o.sort((a, b) => sc(b) - sc(a)); if (run.deck.length < 20 && sc(o[0]) > 2) run.deck.push({ id: o[0] });
 }
 async function oneRun(hero, seed, stakes) {
@@ -58,9 +59,9 @@ async function oneRun(hero, seed, stakes) {
     for (const r of rooms) {
       if (r === 'drink') { const k = rng.pick(['cola', 'broth', 'fizz', 'mint', 'gum']); if (DRINKS[k].fights) run.drinks[k] = 3; }
       else if (r === 'gun') run.gun = rng.pick(Object.keys(GUNS));
-      else if (r === 'vault') { const n = PREP > 1 ? 3 : rng.pick([3, 3, 2, 2, 1, 0]); run.hp = Math.max(1, run.hp - (3 - n) * FIELD.hit[f]); if (n === 3) relic(); else if (n === 2) { pickCard(run, rng, hero, true); run.deck[run.deck.length - 1].up = 1; } if (job === 'up') upg(); if (job === 'implant') relic(); if (job === 'rare') run.deck.push({ id: rng.pick(ARCH[hero].filter(k => CARDS[k].ra > 1)) }); }
+      else if (r === 'vault') { const n = PREP > 1 ? 3 : rng.pick([3, 3, 2, 2, 1, 0]); run.hp = Math.max(1, run.hp - (3 - n) * FIELD.hit[f]); if (n === 3) relic(); else if (n === 2) { pickCard(run, rng, hero, true); run.deck[run.deck.length - 1].up = 1; } if (job === 'up') upg(); if (job === 'implant') relic(); if (job === 'rare') run.deck.push({ id: rng.pick(Object.keys(CARDS).filter(k => CARDS[k].h === hero && CARDS[k].ra > 1)) }); }
       else if (r === 'range') { if (rng.chance(PREP > 1 ? .8 : .4)) pickCard(run, rng, hero, true); if (rng.chance(.5)) pickCard(run, rng, hero, true); }
-      else if (r === 'event') { rng.chance(.5) ? upg() : heal(8); } else if (r === 'chest') relic(); else if (r === 'shop') { if (f > 1) { rng.chance(.5) ? relic() : 0; } heal(12); const i = run.deck.findIndex(c => c.id === 'jab' && !c.up); if (i >= 0) run.deck.splice(i, 1); pickCard(run, rng, hero, true); }
+      else if (r === 'event') { rng.chance(.5) ? upg() : heal(8); } else if (r === 'chest') relic(); else if (r === 'shop') { if (f > 1) { rng.chance(.5) ? relic() : 0; } heal(12); const i = run.deck.findIndex(c => CARDS[c.id].ra === 0 && CARDS[c.id].c === 1 && CARDS[c.id].ty === 'atk' && !c.up); if (i >= 0) run.deck.splice(i, 1); pickCard(run, rng, hero, true); }
       else if (r === 'rest') { run.hp < run.max * .6 ? heal(Math.round(run.max * .35)) : upg(); }
       else { const g = r === 'elite' || r === 'boss' ? [rng.pick(G[r])] : rng.pick(G[r]); const h0 = run.hp, S = shootout(run, r, g, rng);
         if (!await fight(run, g, rng, S.start, st, S.prep)) return { win: 0, f, r, g: g.join('+'), st };

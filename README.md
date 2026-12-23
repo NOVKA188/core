@@ -25,7 +25,22 @@ A dark cyberpunk pixel art roguelike for the browser. You walk and shoot through
 - **Courier drone:** crosses the floor once you have cleared a few rooms. Shoot it down for its parcel.
 - Open the map and pick a cleared room to go straight there.
 
-There are three heroes, three floors, three bosses, 46 cards, implants, stims, a shop, terminals and strangers with d20 checks. Runs save on their own.
+There are six heroes, three floors, three bosses, 91 cards, implants, stims, a shop, terminals and strangers with d20 checks. Runs save on their own.
+
+## The heroes
+
+Each hero has their own concept and 11 to 14 cards nobody else can find. About half of the cards offered in a run come from that set.
+
+| Hero | Concept | How it plays |
+|---|---|---|
+| **Tavi Quill** | Katana | Sheathe to build **Iai**, then one katana Attack spends it all for clash and damage. Cuts leave **Bleed** |
+| **Brickell Ode** | Wall | Defence cards that hit back, and damage that grows with Block |
+| **Ansel Naught** | One big die | One shot, one large die, a free save every turn and big crits |
+| **Rook Adair** | Combo | Cheap punches that hit harder for every card played that turn |
+| **Juno Marsh** | Swarm | Many small dice, and Edge that sharpens each one |
+| **Sable Voss** | Virus | Infect, defend, and double the numbers |
+
+Every card and every enemy attack has its own animation: a wind-up, the hit, a short freeze on contact, knockback, and a finish.
 
 ## Controls
 
@@ -51,13 +66,16 @@ You can also open `index.html` straight from disk.
 | `js/data.js` | The clash and Speed numbers (`RULE`), the shootout numbers (`FIELD`), guns, drinks, contracts, cards, enemies, implants, stims, bosses' table rules, difficulty |
 | `js/battle.js` | Clash rules, with no drawing code. The dice a side throws after losing some come from `sideDice()` in `js/util.js`, which the shown odds use too |
 | `js/battleview.js` | The battle screen and dice animation |
+| `js/fx.js` | Hit effects: freezes, knockback, camera, slashes, sparks, projectiles |
+| `js/moves.js` | Which animation each card (`ANIM`) and enemy move (`FOE_ANIM`) uses, and the routines themselves |
 | `js/world.js` | Floors, rooms, moving around the map |
 | `js/field.js` | What happens on the map: shootouts, enemy shot patterns (`FOE_MAP`), hazards, vault, range, courier drone |
 | `js/events.js` | Strangers and terminals |
 | `js/gfx.js` | The painter: sculpts shaded pixel sprites from simple shapes, plus the dice |
-| `js/sprites.js` | Heroes, enemies, bosses and props. Human faces (not robots) share the `face()` painter |
+| `js/heroes.js` | The six heroes: a pose table each, plus their weapons |
+| `js/sprites.js` | Enemies, bosses and props. Human faces (not robots) share the `face()` painter |
 | `js/scenery.js` | Floors, walls, neon signs, lighting, fog, battle backdrops and the title city |
-| `js/art.js` | Card pictures, implants, stims and small icons |
+| `js/art.js`, `js/cardart.js` | Card pictures, implants, stims and small icons |
 | `js/audio.js` | Sound effects and music, made in code |
 | `js/ui.js`, `js/main.js`, `css/style.css` | Menus, input, saving, styling |
 

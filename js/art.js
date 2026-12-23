@@ -17,6 +17,8 @@ const ICON = {
   slow: ['.........', '.XX...XX.', '..XX.XX..', '...XXX...', '....X....', '.XX...XX.', '..XX.XX..', '...XXX...', '....X....'],
   brownout: ['...XXX...', '.XXXXXXX.', '.X.....X.', '.X.....X.', '.X.....X.', '.X.....X.', '.XXX...X.', '.XXXX..X.', '.XXXXXXX.'],
   corrupt: ['XXXXXXX..', 'X.....X..', 'X.X.X.X..', 'X.....X..', 'X.X.X....', 'X.....X..', 'XXXX..X..', '....XXXXX', '.....XXX.'],
+  bleed: ['....X....', '....X....', '...XXX...', '...XXX...', '..XXXXX..', '.XX.XXXX.', '.XX.XXXX.', '.XXXXXXX.', '..XXXXX..'],
+  iai: ['.......XX', '......XX.', '.....XX..', '....XX...', '.X.XX....', '..XX.....', '..XX.....', '.XX.X....', 'XX.......'],
   aim: ['....X....', '..XXXXX..', '.X..X..X.', '.X.....X.', 'XXX.X.XXX', '.X.....X.', '.X..X..X.', '..XXXXX..', '....X....'],
   edge: ['.......XX', '......XXX', '.....XXX.', '....XXX..', '...XXX...', 'X.XXX....', '.XXX.....', '.XX......', 'X..X.....'],
   volt: ['..X...X..', '.XX..XX..', 'XX..XX...', 'XXXXXXXX.', '..XX..XX.', '.XX..XX..', 'XX..XX...', 'X...X....', '.........'],
@@ -91,6 +93,7 @@ function artURL(id, ty) {
 const RIC = {
   coil: (d, m, c) => { d.box(13, 0, 8, 34, M.iron, { r: 2, b: 2, c: .8 }); for (let i = 0; i < 5; i++) d.box(5, 3 + i * 6, 24, 5, i % 2 ? M.steel : m, { r: 2, b: 2, c: .9 }); d.g(15, 0, 4, 1, c); },
   arm: (d, m, c) => { d.box(2, 2, 15, 13, m, { r: 5, b: 5 }).wear(3, .08).cap(14, 11, 24, 19, 4.4, 4, M.iron).ball(24, 19, 4.6, 4.6, M.gun).cap(24, 20, 20, 29, 3.6, 3, M.steel); for (const x of [14, 19, 24]) d.cap(x, 28, x - 2, 33, 1.6, 1, M.steel); d.g(23, 18, 2, 2, c); },
+  saya: (d, m, c) => { d.cap(3, 31, 18, 17, 3.4, 3.4, M.jet, { t: .8 }).cap(18, 17, 30, 3, 3.4, 2.8, M.jet, { t: .5, seam: 0 }).cap(28, 6, 31, 2, 3, 2.6, M.brass).cap(9, 25.4, 11, 23.4, 4.2, 4.2, m).cap(10, 28, 6, 33, 1.4, 1, m).cap(12, 28, 13, 33, 1.4, 1, m).k(12, 20, 26, 5, 1.6).cap(1, 27, 6, 33, 1.8, 1.8, M.brass, { t: .6 }); d.g(20, 12, 2, 2, c); },
   die: (d, m, c) => { d.poly([17, 1, 32, 9, 17, 17, 2, 9], m, { b: 2, c: .1, t: 1 }).poly([2, 9, 17, 17, 17, 33, 2, 25], m, { b: 2, c: .1, t: -.2 }).poly([32, 9, 17, 17, 17, 33, 32, 25], m, { b: 2, c: .1, t: -1.2 }).ball(17, 9, 3, 2, M.black); for (const [x, y] of [[6, 15], [13, 26], [10, 21]]) d.ball(x, y, 1.6, 2, M.black); for (const [x, y] of [[22, 21], [28, 24]]) d.g(x, y, 2, 3, '#ff3b46'); },
   fist: (d, m, c) => { d.box(4, 9, 23, 20, m, { r: 6, b: 5 }).wear(3, .06); for (let i = 0; i < 4; i++) d.box(4 + i * 6, 4, 6, 14, M.brass, { r: 2, b: 2 }); d.cap(24, 18, 28, 26, 3.4, 3, m).box(8, 27, 15, 7, M.black, { r: 1, b: 2 }).g(12, 30, 7, 1, '#ff3b46'); },
   rail: (d, m, c) => { for (const y of [5, 20]) d.box(0, y, 34, 8, m, { r: 2, b: 3 }).wear(y, .08); for (const x of [6, 23]) d.box(x, 2, 5, 29, M.iron, { r: 1, b: 2 }).rivets(x + 2, 5, x + 2, 26); d.g(13, 16, 9, 2, c); },
@@ -110,6 +113,10 @@ function stimURL(id) {
 }
 const _su = {};
 /* head-and-shoulders crop for the status bar */
-const HEAD_AT = { tavi: [9, 1], brickell: [4, 0], ansel: [6, 1] };
-function faceURL(id) { const k = 'face:' + id; if (_su[k]) return _su[k]; const f = sprite(id).fr(0, 0), [x, y] = HEAD_AT[id] || [0, 0], c = newCanvas(40, 40), g = c.getContext('2d'); g.fillStyle = '#1b2030'; g.fillRect(0, 0, 40, 40); g.drawImage(f.r, -x, -y); if (f.gr) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5; g.drawImage(f.gr, -x, -y); } return _su[k] = crisp(c); }
-function spriteURL(id, left) { const k = id + (left ? 1 : 0); if (_su[k]) return _su[k]; const f = sprite(id).fr(0, 0); return _su[k] = crisp(glue(left ? { r: f.l, gr: f.gl } : { r: f.r, gr: f.gr })); }
+const HEAD_AT = { tavi: [9, 1], brickell: [4, 0], ansel: [6, 1], rook: [9, 0], juno: [8, 0], sable: [9, 1] };
+const spOff = id => { const o = SPR[id].opt; return [o.pad || 0, o.up || 0]; };
+function faceURL(id) { const k = 'face:' + id; if (_su[k]) return _su[k]; const f = sprite(id).fr(0, 0), [p, u] = spOff(id), [x, y] = HEAD_AT[id] || [0, 0], c = newCanvas(40, 40), g = c.getContext('2d'); g.fillStyle = '#1b2030'; g.fillRect(0, 0, 40, 40); g.drawImage(f.r, -x - p, -y - u); if (f.gr) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5; g.drawImage(f.gr, -x - p, -y - u); } return _su[k] = crisp(c); }
+/* the smallest box that holds every painted pixel */
+function trim(cv) { const w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = 0, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } const c = newCanvas(x1 - x0 + 1, y1 - y0 + 1); c.getContext('2d').drawImage(cv, -x0, -y0); return c; }
+/* act: which pose to show, for the cast */
+function spriteURL(id, left, act) { const k = id + (left ? 1 : 0) + (act || ''); if (_su[k]) return _su[k]; const f = sprite(id).fr(0, 0, act), cv = glue(left ? { r: f.l, gr: f.gl } : { r: f.r, gr: f.gr }); return _su[k] = crisp(SPR[id].opt.pad ? trim(cv) : cv); }

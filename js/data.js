@@ -19,6 +19,8 @@ const STATUS = {
   volt:    { n: 'Overvolt',   col: '#ffc928', t: '+1 to every damage roll per point. Lasts all battle.' },
   tuned:   { n: 'Tuned',      col: '#4c8dff', t: '+1 to every clash roll per point. Lasts all battle.' },
   spark:   { n: 'Spark',      col: '#ffb066', t: 'Each Spark adds 4 damage to Throw.' },
+  bleed:   { n: 'Bleed',      col: '#ff4a5e', t: 'After each time it clashes or attacks, it loses this much HP (ignores Block), then Bleed drops by 1.' },
+  iai:     { n: 'Iai',        col: '#cfe2ff', t: 'Your next katana Attack spends all of it: +1 to its clash rolls and +3 damage per point. You can hold 4.' },
   interest:{ n: 'Interest',   col: '#ffc928', t: 'Added to both the clash and the damage of Collect. Beat Collect in a clash to reset it.' },
 };
 const TAGS = {
@@ -35,13 +37,13 @@ const TAGS = {
    cl = clash dice: each die is one life in the clash. sp = Speed range rolled every turn.
    ops: st(target,status,n) draw en sync hp dmg(target,dice) blk(dice) mult(status) inst(id,n) */
 const CARDS = {
-  jab:      { n: 'Street Jab', ty: 'atk', ra: 0, c: 1, cl: '2d6', p: '1d6+3', up: { cl: '2d6+1', p: '1d6+5' }, art: 'fist' },
-  duck:     { n: 'Kevlar Duck', ty: 'def', ra: 0, c: 1, cl: '2d6+1', p: '1d6+3', up: { cl: '2d6+2', p: '1d6+6' }, art: 'vest' },
-  pipe:     { n: 'Pipe Swing', ty: 'atk', ra: 0, c: 2, cl: '1d12+4', p: '2d8+2', fx: [['win', 'st', 'foe', 'breach', 2]], up: { cl: '1d12+6', p: '2d8+6' }, art: 'pipe' },
+  jab:      { n: 'Street Jab', h: 'rook', ty: 'atk', ra: 0, c: 1, cl: '2d6', p: '1d6+3', up: { cl: '2d6+1', p: '1d6+5' }, art: 'fist' },
+  duck:     { n: 'Kevlar Duck', h: 'rook', ty: 'def', ra: 0, c: 1, cl: '2d6+1', p: '1d6+3', up: { cl: '2d6+2', p: '1d6+6' }, art: 'vest' },
+  pipe:     { n: 'Pipe Swing', h: 'brickell', ty: 'atk', ra: 0, c: 2, cl: '1d12+4', p: '2d8+2', fx: [['win', 'st', 'foe', 'breach', 2]], up: { cl: '1d12+6', p: '2d8+6' }, art: 'pipe' },
   ping:     { n: 'Ping', ty: 'prog', ra: 0, c: 0, fx: [['on', 'st', 'foe', 'jammed', 1]], up: { fx: [['on', 'st', 'foe', 'jammed', 1], ['on', 'draw', 1]] }, art: 'ping' },
 
   parry:    { n: 'Reflex Parry', ty: 'def', ra: 1, c: 0, cl: '1d8+2', p: '1d4+1', fx: [['win', 'draw', 1]], up: { cl: '1d8+4', p: '1d4+3' }, art: 'blade' },
-  riot:     { n: 'Riot Shield', ty: 'def', ra: 1, c: 2, cl: '3d6', p: '2d8+4', up: { cl: '3d6+1', p: '2d8+8' }, art: 'shield' },
+  riot:     { n: 'Riot Shield', h: 'brickell', ty: 'def', ra: 1, c: 2, cl: '3d6', p: '2d8+4', up: { cl: '3d6+1', p: '2d8+8' }, art: 'shield' },
   baton:    { n: 'Arc Baton', ty: 'atk', ra: 1, c: 1, cl: '2d6+1', p: '1d8+2', fx: [['on', 'st', 'foe', 'brownout', 1]], up: { cl: '2d6+2', p: '1d8+4', fx: [['on', 'st', 'foe', 'brownout', 2]] }, art: 'bolt' },
   charge:   { n: 'Breach Charge', ty: 'atk', ra: 1, c: 2, cl: '2d6+3', p: '2d6+3', fx: [['on', 'st', 'foe', 'breach', 2]], up: { p: '2d6+7' }, art: 'bomb' },
   adrenal:  { n: 'Adrenal Shot', ty: 'prog', ra: 1, c: 0, fx: [['on', 'hp', -3], ['on', 'en', 1], ['on', 'draw', 1]], up: { fx: [['on', 'hp', -1], ['on', 'en', 1], ['on', 'draw', 1]] }, art: 'syringe' },
@@ -58,41 +60,99 @@ const CARDS = {
   slip:     { n: 'Slipstream Kick', ty: 'atk', ra: 2, c: 1, cl: '3d4+1', p: '1d4+1', per: 'speed', up: { cl: '3d4+2', p: '1d4+4' }, art: 'boot' },
   static:   { n: 'Static Field', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'all', 'slow', 2]], up: { c: 0 }, art: 'ring' },
 
-  rail:     { n: 'Railshot', ty: 'atk', ra: 1, c: 1, cl: '1d10+4', p: '1d12+2', up: { cl: '1d10+6', p: '1d12+4' }, art: 'gun' },
-  snap:     { n: 'Snap Shot', ty: 'atk', ra: 1, c: 0, cl: '1d8+3', p: '1d6', up: { cl: '1d8+5', p: '1d6+2' }, art: 'gun' },
-  loaded:   { n: 'Loaded Chamber', ty: 'prog', ra: 1, c: 1, fx: [['on', 'st', 'self', 'aim', 4]], up: { c: 0 }, art: 'bullet' },
-  gyro:     { n: 'Gyro Stance', ty: 'def', ra: 2, c: 1, cl: '1d12+3', p: '1d12+2', fx: [['win', 'st', 'self', 'aim', 2]], up: { cl: '1d12+5', p: '1d12+5' }, art: 'ring' },
-  magnum:   { n: 'Chrome Magnum', ty: 'atk', ra: 2, c: 2, cl: '1d20+4', p: '1d20+6', up: { cl: '1d20+6', p: '1d20+10' }, art: 'gun' },
-  deadeye:  { n: 'Deadeye OS', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'deadeye', 2]], pow: 1, up: { c: 1 }, art: 'eye' },
-  killshot: { n: 'Kill Shot', ty: 'atk', ra: 3, c: 3, cl: '1d20+8', p: '3d12+4', fx: [['crit', 'en', 3]], up: { p: '4d12+4' }, art: 'skull' },
+  rail:     { n: 'Railshot', h: 'ansel', ty: 'atk', ra: 1, c: 1, cl: '1d10+4', p: '1d12+2', up: { cl: '1d10+6', p: '1d12+4' }, art: 'gun' },
+  snap:     { n: 'Snap Shot', h: 'ansel', ty: 'atk', ra: 1, c: 0, cl: '1d8+3', p: '1d6', up: { cl: '1d8+5', p: '1d6+2' }, art: 'gun' },
+  loaded:   { n: 'Loaded Chamber', h: 'ansel', ty: 'prog', ra: 1, c: 1, fx: [['on', 'st', 'self', 'aim', 4]], up: { c: 0 }, art: 'bullet' },
+  gyro:     { n: 'Gyro Stance', h: 'ansel', ty: 'def', ra: 2, c: 1, cl: '1d12+3', p: '1d12+2', fx: [['win', 'st', 'self', 'aim', 2]], up: { cl: '1d12+5', p: '1d12+5' }, art: 'ring' },
+  magnum:   { n: 'Chrome Magnum', h: 'ansel', ty: 'atk', ra: 2, c: 2, cl: '1d20+4', p: '1d20+6', up: { cl: '1d20+6', p: '1d20+10' }, art: 'gun' },
+  deadeye:  { n: 'Deadeye OS', h: 'ansel', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'deadeye', 2]], pow: 1, up: { c: 1 }, art: 'eye' },
+  killshot: { n: 'Kill Shot', h: 'ansel', ty: 'atk', ra: 3, c: 3, cl: '1d20+8', p: '3d12+4', fx: [['crit', 'en', 3]], up: { p: '4d12+4' }, art: 'skull' },
 
-  needle:   { n: 'Needle Burst', ty: 'atk', ra: 1, c: 1, cl: '3d4', p: '3d4', up: { cl: '3d4+1', p: '4d4' }, art: 'needles' },
-  lash:     { n: 'Wire Lash', ty: 'atk', ra: 1, c: 1, cl: '2d6+2', p: '2d4', fx: [['win', 'st', 'self', 'edge', 1]], up: { p: '3d4' }, art: 'whip' },
-  shrapnel: { n: 'Shrapnel Coat', ty: 'def', ra: 1, c: 1, cl: '2d6+1', p: '2d4+1', fx: [['win', 'dmg', 'foe', '2d4']], up: { cl: '2d6+2', p: '2d4+4' }, art: 'vest' },
-  sharpen:  { n: 'Sharpen.exe', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'self', 'edge', 1]], pow: 1, up: { c: 0 }, art: 'blade' },
-  nanite:   { n: 'Nanite Wall', ty: 'def', ra: 2, c: 2, cl: '3d6', p: '4d4+2', fx: [['on', 'st', 'self', 'edge', 1]], up: { p: '4d4+5' }, art: 'shield' },
-  drones:   { n: 'Drone Swarm', ty: 'atk', ra: 2, c: 2, cl: '4d4', p: '5d4', all: 1, up: { cl: '4d4+1', p: '6d4' }, art: 'drone' },
-  storm:    { n: 'Flechette Storm', ty: 'atk', ra: 3, c: 3, cl: '5d4', p: '8d4', up: { p: '10d4' }, art: 'needles' },
-  hive:     { n: 'Hive Protocol', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'hive', 2]], pow: 1, up: { fx: [['on', 'inst', 'hive', 3]] }, art: 'drone' },
+  needle:   { n: 'Needle Burst', h: 'juno', ty: 'atk', ra: 1, c: 1, cl: '3d4', p: '3d4', up: { cl: '3d4+1', p: '4d4' }, art: 'needles' },
+  lash:     { n: 'Wire Lash', h: 'juno', ty: 'atk', ra: 1, c: 1, cl: '2d6+2', p: '2d4+2', fx: [['win', 'st', 'self', 'edge', 1]], up: { p: '3d4+3' }, art: 'whip' },
+  shrapnel: { n: 'Shrapnel Coat', h: 'juno', ty: 'def', ra: 1, c: 1, cl: '2d6+1', p: '2d4+1', fx: [['win', 'dmg', 'foe', '2d4']], up: { cl: '2d6+2', p: '2d4+4' }, art: 'vest' },
+  sharpen:  { n: 'Sharpen.exe', h: 'juno', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'self', 'edge', 1]], pow: 1, up: { c: 0 }, art: 'blade' },
+  nanite:   { n: 'Nanite Wall', h: 'juno', ty: 'def', ra: 2, c: 2, cl: '3d6', p: '4d4+2', fx: [['on', 'st', 'self', 'edge', 1]], up: { p: '4d4+5' }, art: 'shield' },
+  drones:   { n: 'Drone Swarm', h: 'juno', ty: 'atk', ra: 2, c: 2, cl: '4d4', p: '5d4+2', all: 1, up: { cl: '4d4+1', p: '6d4+3' }, art: 'drone' },
+  storm:    { n: 'Flechette Storm', h: 'juno', ty: 'atk', ra: 3, c: 3, cl: '5d4', p: '8d4', up: { p: '10d4' }, art: 'needles' },
+  hive:     { n: 'Hive Protocol', h: 'juno', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'hive', 2]], pow: 1, up: { fx: [['on', 'inst', 'hive', 3]] }, art: 'drone' },
 
-  viral:    { n: 'Viral Jab', ty: 'atk', ra: 1, c: 1, cl: '2d6+1', p: '1d4+2', fx: [['on', 'st', 'foe', 'virus', 3]], up: { cl: '2d6+2', fx: [['on', 'st', 'foe', 'virus', 5]] }, art: 'syringe' },
-  drip:     { n: 'Malware Drip', ty: 'prog', ra: 1, c: 1, fx: [['on', 'st', 'foe', 'virus', 5]], up: { fx: [['on', 'st', 'foe', 'virus', 7]] }, art: 'drip' },
-  firewall: { n: 'Firewall', ty: 'def', ra: 1, c: 1, cl: '2d6+1', p: '1d6+4', fx: [['win', 'st', 'foe', 'virus', 3]], up: { cl: '2d6+3', p: '1d6+6', fx: [['win', 'st', 'foe', 'virus', 4]] }, art: 'flame' },
-  worm:     { n: 'Worm Broadcast', ty: 'prog', ra: 2, c: 2, fx: [['on', 'st', 'all', 'virus', 5]], up: { fx: [['on', 'st', 'all', 'virus', 7]] }, art: 'worm' },
-  rootkit:  { n: 'Rootkit', ty: 'prog', ra: 2, c: 1, fx: [['on', 'inst', 'rootkit', 2]], pow: 1, up: { fx: [['on', 'inst', 'rootkit', 3]] }, art: 'eye' },
-  detonate: { n: 'Detonate', ty: 'atk', ra: 2, c: 1, cl: '2d6+1', p: '1d4', per: 'virus', up: { cl: '2d6+3', p: '1d4+3' }, art: 'bomb' },
-  zeroday:  { n: 'Zero-Day', ty: 'prog', ra: 3, c: 1, fx: [['on', 'mult', 'virus']], ex: 1, up: { c: 0 }, art: 'skull' },
+  viral:    { n: 'Viral Jab', h: 'sable', ty: 'atk', ra: 1, c: 1, cl: '2d6+1', p: '1d4+2', fx: [['on', 'st', 'foe', 'virus', 3]], up: { cl: '2d6+2', fx: [['on', 'st', 'foe', 'virus', 5]] }, art: 'syringe' },
+  drip:     { n: 'Malware Drip', h: 'sable', ty: 'prog', ra: 1, c: 1, fx: [['on', 'st', 'foe', 'virus', 5]], up: { fx: [['on', 'st', 'foe', 'virus', 7]] }, art: 'drip' },
+  firewall: { n: 'Firewall', h: 'sable', ty: 'def', ra: 1, c: 1, cl: '2d6+1', p: '1d6+4', fx: [['win', 'st', 'foe', 'virus', 3]], up: { cl: '2d6+3', p: '1d6+6', fx: [['win', 'st', 'foe', 'virus', 4]] }, art: 'flame' },
+  worm:     { n: 'Worm Broadcast', h: 'sable', ty: 'prog', ra: 2, c: 2, fx: [['on', 'st', 'all', 'virus', 5]], up: { fx: [['on', 'st', 'all', 'virus', 7]] }, art: 'worm' },
+  rootkit:  { n: 'Rootkit', h: 'sable', ty: 'prog', ra: 2, c: 1, fx: [['on', 'inst', 'rootkit', 2]], pow: 1, up: { fx: [['on', 'inst', 'rootkit', 3]] }, art: 'eye' },
+  detonate: { n: 'Detonate', h: 'sable', ty: 'atk', ra: 2, c: 1, cl: '2d6+1', p: '1d4', per: 'virus', up: { cl: '2d6+3', p: '1d4+3' }, art: 'bomb' },
+  zeroday:  { n: 'Zero-Day', h: 'sable', ty: 'prog', ra: 3, c: 1, fx: [['on', 'mult', 'virus']], ex: 1, up: { c: 0 }, art: 'skull' },
 
-  counter:  { n: 'Counterweight', ty: 'atk', ra: 2, c: 1, cl: '2d8', p: '1d4', per: 'block', up: { cl: '2d8+2', p: '1d4+3' }, art: 'fist' },
-  riposte:  { n: 'Riposte Plate', ty: 'def', ra: 1, c: 1, cl: '2d6+2', p: '1d6+2', fx: [['win', 'dmg', 'foe', '1d8+2']], up: { cl: '2d6+3', p: '1d6+4', fx: [['win', 'dmg', 'foe', '1d8+5']] }, art: 'shield' },
-  bunker:   { n: 'Bunker Mode', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'bunker', 1]], pow: 1, up: { c: 1 }, art: 'wall' },
-  holdline: { n: 'Hold the Line', ty: 'def', ra: 3, c: 2, cl: '3d8', p: '3d8', fx: [['win', 'en', 1]], up: { cl: '3d8+1', p: '3d8+5' }, art: 'wall' },
+  counter:  { n: 'Counterweight', h: 'brickell', ty: 'atk', ra: 2, c: 1, cl: '2d8', p: '1d4', per: 'block', up: { cl: '2d8+2', p: '1d4+3' }, art: 'fist' },
+  riposte:  { n: 'Riposte Plate', h: 'brickell', ty: 'def', ra: 1, c: 1, cl: '2d6+2', p: '1d6+2', fx: [['win', 'dmg', 'foe', '1d8+2']], up: { cl: '2d6+3', p: '1d6+4', fx: [['win', 'dmg', 'foe', '1d8+5']] }, art: 'shield' },
+  bunker:   { n: 'Bunker Mode', h: 'brickell', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'bunker', 1]], pow: 1, up: { c: 1 }, art: 'wall' },
+  holdline: { n: 'Hold the Line', h: 'brickell', ty: 'def', ra: 3, c: 2, cl: '3d8', p: '3d8', fx: [['win', 'en', 1]], up: { cl: '3d8+1', p: '3d8+5' }, art: 'wall' },
+  /* Tavi: katana. bl = a katana Attack, which spends Iai */
+  cut:      { n: 'Quick Cut', h: 'tavi', bl: 1, ty: 'atk', ra: 0, c: 1, cl: '2d6', p: '1d6+3', up: { cl: '2d6+1', p: '1d6+5' }, art: 'cut' },
+  guard:    { n: 'Blade Guard', h: 'tavi', ty: 'def', ra: 0, c: 1, cl: '2d6+1', p: '1d6+3', fx: [['win', 'st', 'self', 'iai', 1]], up: { cl: '2d6+2', p: '1d6+6' }, art: 'guard' },
+  iaido:    { n: 'Draw Cut', h: 'tavi', bl: 1, ty: 'atk', ra: 0, c: 1, cl: '2d6+1', p: '1d8+4', up: { cl: '2d6+2', p: '1d8+7' }, art: 'iai' },
+  noto:     { n: 'Sheathe', h: 'tavi', ty: 'prog', ra: 0, c: 0, fx: [['on', 'st', 'self', 'iai', 1]], up: { fx: [['on', 'st', 'self', 'iai', 1], ['on', 'draw', 1]] }, art: 'saya' },
+  rising:   { n: 'Rising Cut', h: 'tavi', bl: 1, ty: 'atk', ra: 1, c: 1, cl: '2d6+1', p: '1d6+3', fx: [['on', 'st', 'foe', 'bleed', 2]], up: { cl: '2d6+2', p: '1d6+5', fx: [['on', 'st', 'foe', 'bleed', 3]] }, art: 'rise' },
+  kesa:     { n: 'Shoulder Cut', h: 'tavi', bl: 1, ty: 'atk', ra: 1, c: 2, cl: '2d8+2', p: '2d8+2', fx: [['win', 'st', 'foe', 'bleed', 3]], up: { cl: '2d8+3', p: '2d8+6' }, art: 'kesa' },
+  passing:  { n: 'Passing Cut', h: 'tavi', bl: 1, ty: 'atk', ra: 1, c: 1, cl: '2d6+1', p: '1d8+2', fx: [['on', 'st', 'self', 'haste', 1]], up: { cl: '2d6+2', p: '1d8+5' }, art: 'dash' },
+  deflect:  { n: 'Deflect', h: 'tavi', ty: 'def', ra: 1, c: 1, cl: '2d8', p: '1d6+2', fx: [['win', 'st', 'self', 'iai', 2]], up: { cl: '2d8+1', p: '1d6+5' }, art: 'guard2' },
+  petals:   { n: 'Falling Petals', h: 'tavi', bl: 1, ty: 'atk', ra: 2, c: 2, cl: '4d4+1', p: '5d4+2', fx: [['on', 'st', 'foe', 'bleed', 3]], up: { p: '6d4+4', fx: [['on', 'st', 'foe', 'bleed', 4]] }, art: 'petal' },
+  crescent: { n: 'Crescent Moon', h: 'tavi', bl: 1, ty: 'atk', ra: 2, c: 2, cl: '2d8+1', p: '2d6+3', all: 1, up: { cl: '2d8+2', p: '2d6+7' }, art: 'moon' },
+  still:    { n: 'Still Water', h: 'tavi', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'self', 'iai', 2], ['on', 'draw', 1]], up: { c: 0 }, art: 'water' },
+  thread:   { n: 'Red Thread', h: 'tavi', bl: 1, ty: 'atk', ra: 2, c: 1, cl: '2d6+2', p: '1d6+1', per: 'bleed', up: { cl: '2d6+3', p: '1d6+4' }, art: 'thread' },
+  onecut:   { n: 'One Cut', h: 'tavi', bl: 2, ty: 'atk', ra: 3, c: 3, cl: '3d8+1', p: '4d8+2', up: { cl: '3d8+2', p: '4d8+8' }, art: 'onecut' },
+  moonless: { n: 'Moonless Form', h: 'tavi', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'moonless', 1]], pow: 1, up: { c: 1 }, art: 'eclipse' },
+
+  /* Rook: boxing. per combo = stronger for each card already played this turn */
+  lead:     { n: 'Lead Hand', h: 'rook', ty: 'atk', ra: 0, c: 0, cl: '1d6+3', p: '1d4+1', up: { cl: '1d6+5', p: '1d4+3' }, art: 'lead' },
+  cross:    { n: 'Cross', h: 'rook', ty: 'atk', ra: 0, c: 1, cl: '2d6+1', p: '1d6+1', per: 'combo', up: { cl: '2d6+2', p: '1d6+4' }, art: 'cross' },
+  hook:     { n: 'Body Hook', h: 'rook', ty: 'atk', ra: 1, c: 1, cl: '2d6+2', p: '1d8+1', fx: [['on', 'st', 'foe', 'brownout', 1]], up: { cl: '2d6+3', p: '1d8+4' }, art: 'hook' },
+  weave:    { n: 'Weave', h: 'rook', ty: 'def', ra: 1, c: 0, cl: '1d8+3', p: '1d4+1', fx: [['on', 'st', 'self', 'haste', 1]], up: { cl: '1d8+5', p: '1d4+4' }, art: 'weave' },
+  onetwo:   { n: 'One-Two', h: 'rook', ty: 'atk', ra: 1, c: 1, cl: '3d4+1', p: '2d4+2', fx: [['on', 'draw', 1]], up: { cl: '3d4+2', p: '2d4+5' }, art: 'onetwo' },
+  clinch:   { n: 'Clinch', h: 'rook', ty: 'def', ra: 1, c: 1, cl: '2d6+2', p: '1d6+3', fx: [['win', 'st', 'foe', 'jammed', 1]], up: { cl: '2d6+3', p: '1d6+6' }, art: 'clinch' },
+  uppercut: { n: 'Uppercut', h: 'rook', ty: 'atk', ra: 2, c: 2, cl: '2d8+2', p: '2d8+2', per: 'combo', fx: [['win', 'st', 'foe', 'breach', 2]], up: { cl: '2d8+3', p: '2d8+6' }, art: 'upper' },
+  footwork: { n: 'Footwork', h: 'rook', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'self', 'haste', 1], ['on', 'draw', 2]], up: { c: 0 }, art: 'steps' },
+  ropes:    { n: 'Rope-a-Dope', h: 'rook', ty: 'def', ra: 2, c: 2, cl: '3d6', p: '2d8+2', fx: [['on', 'st', 'self', 'volt', 2]], up: { cl: '3d6+1', p: '2d8+6' }, art: 'ropes' },
+  barrage:  { n: 'Barrage', h: 'rook', ty: 'atk', ra: 3, c: 2, cl: '4d4+1', p: '6d4', per: 'combo', up: { p: '8d4+2' }, art: 'barrage' },
+  bell:     { n: 'Final Bell', h: 'rook', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'bell', 1]], pow: 1, up: { c: 1 }, art: 'bell' },
+
+  /* Juno: more drones */
+  nail:     { n: 'Nail Gun', h: 'juno', ty: 'atk', ra: 0, c: 1, cl: '3d4', p: '2d4+2', up: { cl: '3d4+1', p: '2d4+4' }, art: 'nail' },
+  screen:   { n: 'Drone Screen', h: 'juno', ty: 'def', ra: 0, c: 1, cl: '3d4', p: '2d4+3', up: { cl: '3d4+1', p: '2d4+6' }, art: 'screen' },
+  kamikaze: { n: 'Kamikaze Drone', h: 'juno', ty: 'atk', ra: 1, c: 1, cl: '3d4+2', p: '5d4', ex: 1, up: { p: '7d4' }, art: 'kamikaze' },
+  repair:   { n: 'Field Repair', h: 'juno', ty: 'def', ra: 1, c: 1, cl: '3d4+1', p: '2d4+3', fx: [['on', 'draw', 1]], up: { cl: '3d4+2', p: '2d4+6' }, art: 'repair' },
+  beacon:   { n: 'Swarm Beacon', h: 'juno', ty: 'prog', ra: 2, c: 1, fx: [['on', 'dmg', 'all', '2d4'], ['on', 'dmg', 'all', '1d4']], up: { fx: [['on', 'dmg', 'all', '3d4'], ['on', 'dmg', 'all', '2d4']] }, art: 'beacon' },
+
+  /* Sable: more code */
+  spike:    { n: 'Spike', h: 'sable', ty: 'atk', ra: 0, c: 1, cl: '2d6', p: '1d4+2', fx: [['on', 'st', 'foe', 'virus', 1]], up: { cl: '2d6+1', p: '1d4+4' }, art: 'spike' },
+  proxy:    { n: 'Proxy', h: 'sable', ty: 'def', ra: 0, c: 1, cl: '2d6+1', p: '1d6+3', up: { cl: '2d6+2', p: '1d6+6' }, art: 'proxy' },
+  phish:    { n: 'Phishing Mail', h: 'sable', ty: 'prog', ra: 0, c: 0, fx: [['on', 'st', 'foe', 'virus', 2]], up: { fx: [['on', 'st', 'foe', 'virus', 2], ['on', 'draw', 1]] }, art: 'mail' },
+  honeypot: { n: 'Honeypot', h: 'sable', ty: 'def', ra: 1, c: 1, cl: '2d6+1', p: '1d8+3', fx: [['lose', 'st', 'foe', 'virus', 5]], up: { p: '1d8+7' }, art: 'honey' },
+  fork:     { n: 'Fork Bomb', h: 'sable', ty: 'atk', ra: 2, c: 2, cl: '2d8+1', p: '1d6+2', all: 1, fx: [['on', 'st', 'all', 'virus', 3]], up: { cl: '2d8+2', fx: [['on', 'st', 'all', 'virus', 5]] }, art: 'fork' },
+  quarant:  { n: 'Quarantine', h: 'sable', ty: 'def', ra: 2, c: 1, cl: '2d6+2', p: '1d6', per: 'allvirus', up: { cl: '2d6+3', p: '1d6+4' }, art: 'quarant' },
+
+  /* Brickell: more weight */
+  dock:     { n: 'Loader Fist', h: 'brickell', ty: 'atk', ra: 0, c: 1, cl: '2d6', p: '1d6+3', up: { cl: '2d6+1', p: '1d6+5' }, art: 'loader' },
+  brace:    { n: 'Brace', h: 'brickell', ty: 'def', ra: 0, c: 1, cl: '2d6+1', p: '1d6+3', up: { cl: '2d6+2', p: '1d6+6' }, art: 'brace' },
+  quake:    { n: 'Floor Slam', h: 'brickell', ty: 'atk', ra: 1, c: 2, cl: '2d6+3', p: '1d12+3', all: 1, fx: [['on', 'st', 'all', 'slow', 1]], up: { cl: '2d6+4', p: '1d12+7' }, art: 'quake' },
+  piledrv:  { n: 'Pile Driver', h: 'brickell', ty: 'atk', ra: 2, c: 2, cl: '2d8+2', p: '2d10+1', fx: [['on', 'blk', '1d8']], up: { cl: '2d8+3', p: '2d10+5' }, art: 'piledrv' },
+  anchor:   { n: 'Anchor Chain', h: 'brickell', ty: 'def', ra: 2, c: 1, cl: '2d8+1', p: '1d8+2', fx: [['win', 'st', 'foe', 'slow', 2], ['win', 'blk', '1d6']], up: { cl: '2d8+2', p: '1d8+6' }, art: 'anchor' },
+
+  /* Ansel: more nerve */
+  cheap:    { n: 'Cheap Shot', h: 'ansel', ty: 'atk', ra: 0, c: 1, cl: '1d12+1', p: '1d8+2', up: { cl: '1d12+3', p: '1d8+4' }, art: 'cheap' },
+  sleeve:   { n: 'Up the Sleeve', h: 'ansel', ty: 'def', ra: 0, c: 1, cl: '1d12+2', p: '1d8+2', up: { cl: '1d12+4', p: '1d8+5' }, art: 'sleeve' },
+  chamber:  { n: 'Last Round', h: 'ansel', ty: 'atk', ra: 1, c: 1, cl: '1d6+6', p: '1d8+2', fx: [['crit', 'draw', 2], ['crit', 'en', 1]], up: { cl: '1d6+8', p: '1d8+4' }, art: 'chamber' },
+  ricochet: { n: 'Ricochet', h: 'ansel', ty: 'atk', ra: 2, c: 2, cl: '1d20+3', p: '1d12+3', all: 1, up: { cl: '1d20+5', p: '1d12+7' }, art: 'ricochet' },
 };
 const INST = {
   deadeye: () => 'All battle: a lone clash die crits on its top 3 faces.',
   hive: n => `Each turn: ${n}d4 damage to a random enemy (Edge applies).`,
   rootkit: n => `Each clash you win applies Virus ${n}.`,
   bunker: () => 'All battle: your Block no longer expires.',
+  moonless: () => `Every turn: gain ${kw('iai')} 1.`,
+  bell: () => 'Every turn: your first clash win gives 1 Energy.',
 };
 function cardDef(card) { const b = CARDS[card.id]; return card.up ? { ...b, ...b.up, up: b.up } : b; }
 const cardName = card => CARDS[card.id].n + (card.up ? '+' : '');
@@ -108,22 +168,32 @@ function fxLine(f) {
 }
 function cardText(card) {
   const d = cardDef(card), L = (d.fx || []).map(fxLine);
-  if (d.all) L.unshift('Hits ALL enemies'); if (d.per === 'virus') L.unshift(`+ damage equal to the target's ${kw('virus')}`); if (d.per === 'block') L.unshift('+ damage equal to your Block'); if (d.per === 'speed') L.unshift('+ damage equal to your Speed');
+  if (d.all) L.unshift('Hits ALL enemies'); if (d.per === 'virus') L.unshift(`+ damage equal to the target's ${kw('virus')}`); if (d.per === 'block') L.unshift('+ damage equal to your Block'); if (d.per === 'speed') L.unshift('+ damage equal to your Speed'); if (d.per === 'bleed') L.unshift(`+ damage equal to the target's ${kw('bleed')}`); if (d.per === 'combo') L.unshift(`<b class="k-combo">Combo</b>: +2 damage per card played this turn`); if (d.per === 'allvirus') L.unshift(`+ Block equal to all ${kw('virus')} on enemies`); if (d.bl) L.unshift(d.bl > 1 ? `Spends ${kw('iai')}, and counts it twice` : `Spends ${kw('iai')}`);
   if (d.pow) L.push('<u>Install</u>'); if (d.ex) L.push('<u>Exhaust</u>');
   return L.map(s => s.replace(/\.$/, '')).join('. ') + (L.length ? '.' : '');
 }
 
 /* ---------- Heroes ---------- */
+/* how often a card offer is forced to be one of the hero's own */
+const OWN = .5;
+/* con = the idea the hero's own cards are built on */
 const HEROES = {
-  tavi: { n: 'Tavi Quill', role: 'Courier', hp: 72, sp: [4, 8], relic: 'coil', deck: ['jab', 'jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'duck', 'needle', 'ping'], q: '“Late is just another word for shot.”', style: 'Lots of small dice that take several rolls to break. The fastest of the three.' },
-  brickell: { n: 'Brickell Ode', role: 'Dock loader', hp: 88, sp: [2, 6], relic: 'ballast', deck: ['jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'riposte', 'riot', 'pipe', 'ping'], q: '“Go ahead. Lean on me.”', style: 'Slow. Defends into attacks and hits back when the block holds.' },
-  ansel: { n: 'Ansel Naught', role: 'Odds cheat', hp: 66, sp: [3, 7], relic: 'shaved', deck: ['jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'duck', 'snap', 'rail', 'ping'], q: '“It’s not luck if you’ve met the dice.”', style: 'Bets it all on one big die, with a free save every turn.' },
+  tavi: { n: 'Tavi Quill', role: 'Street swordswoman', con: 'Katana', hp: 78, sp: [4, 8], relic: 'saya', sig: ['iaido', 'petals', 'onecut'], deck: ['cut', 'cut', 'cut', 'cut', 'guard', 'guard', 'guard', 'guard', 'iaido', 'noto'], q: '“Late is just another word for cut.”', style: 'Sheathe, wait, then spend it all in one draw. Cuts leave Bleed.', side: { n: 'Katana', t: 'Every swing throws a cutting wave.' } },
+  brickell: { n: 'Brickell Ode', role: 'Dock loader', con: 'Wall', hp: 82, sp: [2, 6], relic: 'ballast', sig: ['holdline', 'anchor', 'piledrv'], deck: ['dock', 'dock', 'dock', 'brace', 'brace', 'brace', 'riposte', 'riot', 'pipe', 'ping'], q: '“Go ahead. Lean on me.”', style: 'Slow and heavy. Defends into attacks and hits back when the block holds.' },
+  ansel: { n: 'Ansel Naught', role: 'Odds cheat', con: 'One big die', hp: 66, sp: [3, 7], relic: 'shaved', sig: ['deadeye', 'ricochet', 'killshot'], deck: ['cheap', 'cheap', 'cheap', 'sleeve', 'sleeve', 'sleeve', 'sleeve', 'snap', 'rail', 'ping'], q: '“It’s not luck if you’ve met the dice.”', style: 'A gun and one big die per shot. A free save every turn, and huge crits.' },
+  rook: { n: 'Rook Adair', role: 'Ring boxer', con: 'Combo', hp: 70, sp: [4, 7], relic: 'wraps', sig: ['onetwo', 'uppercut', 'barrage'], deck: ['jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'duck', 'cross', 'lead', 'lead'], q: '“Bell hasn’t gone yet.”', style: 'Cheap punches in a row. Every card you play makes the next one hurt more.', side: { n: 'Spring Glove', t: 'Every punch throws a pressure wave.' } },
+  juno: { n: 'Juno Marsh', role: 'Drone keeper', con: 'Swarm', hp: 74, sp: [3, 7], relic: 'queen', sig: ['drones', 'hive', 'storm'], deck: ['nail', 'nail', 'nail', 'nail', 'screen', 'screen', 'screen', 'screen', 'needle', 'ping'], q: '“They only bite people I don’t like.”', style: 'Fistfuls of small dice, needles and drones. Edge sharpens every one of them.' },
+  sable: { n: 'Sable Voss', role: 'Virus writer', con: 'Virus', hp: 66, sp: [3, 7], relic: 'zero', sig: ['worm', 'detonate', 'zeroday'], deck: ['spike', 'spike', 'spike', 'spike', 'proxy', 'proxy', 'proxy', 'proxy', 'viral', 'phish'], q: '“You opened the attachment.”', style: 'Infect, stall, and let the numbers climb. Then double them.' },
 };
 
 /* ---------- Implants ---------- */
 const RELICS = {
-  coil:     { n: 'Quickdraw Coil', hero: 1, t: 'Every roll in your first clash each turn gets +1.', ic: ['#ff7a2e', 'coil'] },
-  ballast:  { n: 'Ballast Arm', hero: 1, t: 'When a Defence card wins a clash, deal 8 damage to that enemy.', ic: ['#ffc928', 'arm'] },
+  saya:     { n: 'Old Saya', hero: 1, t: 'Start each battle with Iai 2.', ic: ['#7f9fe0', 'saya'] },
+  wraps:    { n: 'Old Hand Wraps', hero: 1, t: 'After your first Attack each turn, your Attacks get +1 to clash rolls and +1 damage.', ic: ['#e8d9c0', 'fist'] },
+  queen:    { n: 'Pocket Queen', hero: 1, t: 'A drone hits a random enemy for 1d4 at the start of every turn.', ic: ['#ffb43c', 'chip'] },
+  zero:     { n: 'Patient Zero', hero: 1, t: 'Enemies start each battle with Virus 3. When an infected enemy dies, its Virus jumps to another.', ic: ['#2fd66b', 'drop'] },
+  coil:     { n: 'Quickdraw Coil', t: 'Every roll in your first clash each turn gets +1.', ic: ['#ff7a2e', 'coil'] },
+  ballast:  { n: 'Ballast Arm', hero: 1, t: 'When a Defence card wins a clash, deal 6 damage to that enemy.', ic: ['#ffc928', 'arm'] },
   shaved:   { n: 'Shaved Die', hero: 1, t: 'Once per turn, saving your last clash die costs no SYNC.', ic: ['#f2f6ff', 'die'] },
   knuckles: { n: 'Weighted Knuckles', t: 'Your clash dice that land on 1 are rerolled once.', ic: ['#7c82ad', 'fist'] },
   rail:     { n: 'Rail Stabiliser', t: 'When you are down to one clash die, it counts as at least 4.', ic: ['#4c8dff', 'rail'] },

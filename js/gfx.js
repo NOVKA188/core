@@ -133,21 +133,28 @@ function tint(cv, col) { const o = newCanvas(cv.width, cv.height), g = o.getCont
 function flipX(cv) { const o = newCanvas(cv.width, cv.height), g = o.getContext('2d'); g.translate(cv.width, 0); g.scale(-1, 1); g.drawImage(cv, 0, 0); return o; }
 
 /* A sprite is { w, h, draw(clay, pose) } in fine pixels. Pose: f frame, b breathing/step offset, run = 0-1 step cycle or -1.
-   Baked frames are cached: idle[4], run[6], each facing both ways, with a separate layer of glowing pixels. */
+   act = a held battle pose such as 'wind' or 'hit'. opt.pad / opt.up = extra canvas beside and above the body, for weapons.
+   Baked frames are cached: idle[4], run[6], poses, each facing both ways, with a separate layer of glowing pixels. */
 const SPR = {}, _baked = {};
 function defSprite(id, w, h, draw, opt = {}) { SPR[id] = { w, h, draw, opt }; }
-function bakeFrame(id, pose) { const s = SPR[id], d = new Clay(s.w, s.h); s.draw(d, pose); return d.done(s.opt); }
-function sprite(id) {
-  if (_baked[id]) return _baked[id];
-  const s = SPR[id]; if (!s) throw new Error('No sprite ' + id);
-  const o = { id, w: (s.w + 2) / HD, h: (s.h + 2) / HD, idle: [], run: [], fr(run, f) { const n = run && !s.opt.still ? 6 : 4, set = n === 6 ? this.run : this.idle; f = ((f | 0) % n + n) % n; return set[f] || (set[f] = bakeFrame(id, n === 6 ? { f, b: [0, 1, 2, 0, 1, 2][f], run: f / 6 } : { f, b: [0, 1, 2, 1][f], run: -1 })); }, get white() { return this._w || (this._w = { r: tint(this.fr(0, 0).r, '#ffffff'), l: tint(this.fr(0, 0).l, '#ffffff') }); } };
-  return _baked[id] = o;
+function bakeFrame(id, pose) { const s = SPR[id], X = s.opt.pad || 0, Y = s.opt.up || 0, d = new Clay(s.w + X * 2, s.h + Y); if (X || Y) d.mv(X, Y); s.draw(d, pose); return d.done(s.opt); }
+/* poses that breathe; every other pose is one held frame */
+const LIVE_POSE = { rest: 1, drawn: 1 };
+class Baked {
+  constructor(id) { const s = SPR[id], X = (s.opt.pad || 0) * 2, Y = s.opt.up || 0; this.id = id; this.still = !!s.opt.still; this.w = (s.w + 2) / HD; this.h = (s.h + 2) / HD; this.cw = (s.w + 2 + X) / HD; this.ch = (s.h + 2 + Y) / HD; this.c = {}; }
+  fr(run, f, act) {
+    const n = run && !this.still ? 6 : 4; f = act && !LIVE_POSE[act] ? 0 : ((f | 0) % n + n) % n; const k = (act || '') + (n === 6 ? 'r' : 'i') + f;
+    return this.c[k] || (this.c[k] = bakeFrame(this.id, n === 6 ? { f, b: [0, 1, 2, 0, 1, 2][f], run: f / 6, act } : { f, b: act && !LIVE_POSE[act] ? 1 : [0, 1, 2, 1][f], run: -1, act }));
+  }
+  tint(col, act) { const k = 't' + (act || '') + col; return this.c[k] || (this.c[k] = (f => ({ r: tint(f.r, col), l: tint(f.l, col) }))(this.fr(0, 0, act))); }
 }
-/* feet-anchored draw; opt: {left, frame, run, flash, alpha, sx, sy, glow} */
+function sprite(id) { return _baked[id] || (_baked[id] = new Baked(id)); }
+/* feet-anchored draw; opt: {left, frame, run, act, flash, col (flat colour), alpha, sx, sy, lean (top pushed this far forward), glow} */
 function drawSprite(g, id, x, y, o = {}) {
-  const s = sprite(id), k = o.flash ? s.white : s.fr(o.run, o.frame || 0), cv = o.glow ? (o.left ? k.gl : k.gr) : (o.left ? k.l : k.r); if (!cv) return;
-  const w = Math.round(s.w * (o.sx || 1) * HD) / HD, h = Math.round(s.h * (o.sy || 1) * HD) / HD; if (o.alpha != null) g.globalAlpha = o.alpha;
-  g.drawImage(cv, Math.round((x - w / 2) * HD) / HD, Math.round((y - h + 1) * HD) / HD, w, h); if (o.alpha != null) g.globalAlpha = 1;
+  const s = sprite(id), k = o.col || o.flash ? s.tint(o.col || '#ffffff', o.act) : s.fr(o.run, o.frame || 0, o.act), cv = o.glow ? (o.left ? k.gl : k.gr) : (o.left ? k.l : k.r); if (!cv) return;
+  const w = Math.round(s.cw * (o.sx || 1) * HD) / HD, h = Math.round(s.ch * (o.sy || 1) * HD) / HD, X = Math.round((x - w / 2) * HD) / HD, Y = Math.round((y - h + 1) * HD) / HD; if (o.alpha != null) g.globalAlpha = o.alpha;
+  if (o.lean) { const n = 12, H = cv.height, d = o.left ? -1 : 1; for (let i = 0; i < n; i++) { const a = Math.round(i * H / n), b = Math.round((i + 1) * H / n), q = Math.round(o.lean * d * Math.pow(1 - (a + b) / 2 / H, 1.3) * HD) / HD; g.drawImage(cv, 0, a, cv.width, b - a, X + q, Y + a / H * h, w, (b - a) / H * h); } }
+  else g.drawImage(cv, X, Y, w, h); if (o.alpha != null) g.globalAlpha = 1;
 }
 function shadow(g, x, y, rx) { const p = new Pen(g), ry = Math.max(1.6, rx * .3); g.globalAlpha = .3; p.e(x, y, rx + 1.5, ry + 1, '#030308'); g.globalAlpha = .45; p.e(x, y, rx, ry, '#030308'); g.globalAlpha = 1; }
 

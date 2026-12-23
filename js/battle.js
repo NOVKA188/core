@@ -30,6 +30,7 @@ class Battle {
     if (this.has('capacitor')) this.p.sync = 2; const aim = (this.has('primer') ? 3 : 0) + (this.sip('fizz') ? 2 : 0); if (aim) this.p.st.aim = aim; this.p.block = (this.has('plating') ? 8 : 0) + (this.sip('broth') ? 8 : 0);
     if (this.has('antenna')) this.foes.forEach(f => f.st.jammed = (f.st.jammed || 0) + 1);
     if (this.foes.some(f => f.d.table)) { this.table = 'open'; this.tableNext = 'dbl'; }
+    if (this.has('saya')) this.p.st.iai = 2; if (this.has('queen')) this.p.inst.hive = 1; if (this.has('zero')) this.foes.forEach(f => f.st.virus = (f.st.virus || 0) + 3);
     if (this.start === 'strike') this.p.st.haste = 1; if (this.start === 'jumped') this.p.st.slow = 1;
     await this.io('begin');
     if (this.start === 'strike') { const n = [0, 6, 9, 12][this.run.floor] || 6; await this.io('banner', { t: 'FIRST STRIKE', col: 'win' }); await this.hurt(this.foes[0], n, { raw: true }); }
@@ -48,14 +49,15 @@ class Battle {
     }
   }
   async startTurn() {
-    if (this.over) return; this.turn++; this.clashesTurn = 0; this.winsTurn = 0; this.ocUsed = false; this.freeRe = this.has('shaved'); this.played = [];
+    if (this.over) return; this.turn++; this.clashesTurn = 0; this.winsTurn = 0; this.ocUsed = false; this.freeRe = this.has('shaved'); this.played = []; this.rang = false;
     if (this.turn > 1 && !this.p.inst.bunker) this.p.block = 0;
     if (this.table) { if (this.turn > 1) { this.table = this.tableNext; const o = ['open', 'dbl', 'low']; this.tableNext = o[(o.indexOf(this.table) + 1) % 3]; } if (this.foes.some(f => f.d.table && f.phase === 2)) { this.table = this.tableNext = null; } }
     this.p.energy = 3 + (this.has('aux') ? 1 : 0) + (this.turn === 1 && this.has('battery') ? 1 : 0);
     this.rollIntents(); this.rollSpeed(); await this.io('turn');
+    if (this.p.inst.moonless) await this.addStatus(this.p, 'iai', 1);
     let n = 5 + (this.has('lens') ? 1 : 0) + (this.turn === 1 ? (this.has('cache') ? 2 : 0) + (this.start === 'strike' ? 1 : 0) - (this.start === 'jumped' ? 1 : 0) : 0);
     await this.drawCards(n);
-    if (this.p.inst.hive) { const f = this.alive(); if (f.length) { const t = this.rng.pick(f), r = rollDice(this.rng, { n: this.p.inst.hive, s: 4, k: 0 }); await this.io('note', { t: 'HIVE', who: 'p' }); await this.hurt(t, r.total + (this.p.st.edge || 0) * r.v.length, {}); } }
+    if (this.p.inst.hive) { const f = this.alive(); if (f.length) { const t = this.rng.pick(f), r = rollDice(this.rng, { n: this.p.inst.hive, s: 4, k: 0 }); await this.hurt(t, r.total + (this.p.st.edge || 0) * r.v.length, { by: 'hive', hits: r.v.length }); } }
   }
   async drawCards(n) {
     for (let i = 0; i < n; i++) {
@@ -74,9 +76,13 @@ class Battle {
   pClash(card) {
     const d = cardDef(card), st = this.p.st; let mod = (st.wired ? RULE.mod : 0) - (st.jammed ? RULE.mod : 0) + (st.tuned || 0);
     if (this.has('coil') && this.clashesTurn === 0) mod += RULE.coil;
+    if (d.bl) mod += (st.iai || 0) * d.bl; if (this.warm(card)) mod += 1;
     if (this.run.curse && this.stats.clash === 0) mod -= 1;
     const aim = st.aim || 0, cor = st.corrupt || 0; return { d: D(d.cl), mod, aim, cor, re1: this.has('knuckles'), low: this.has('rail') ? 4 : 0, band: this.p.inst.deadeye ? 2 : 0, o: { mod, down: cor > 0, adv: aim > 0 } };
   }
+  /* cards already played this turn, not counting this one */
+  combo(card) { return this.played.filter(c => c !== card).length; }
+  warm(card) { return this.has('wraps') && cardDef(card).ty === 'atk' && this.played.some(c => c !== card && cardDef(c).ty === 'atk'); }
   foeBonus(e, mv) { let x = 0; if (mv.bonus === 'pack') x = this.alive().filter(f => f.id === e.id && f !== e).length; if (mv.bonus === 'spark') x = 4 * (e.st.spark || 0); if (mv.bonus === 'interest') x = e.st.interest || 0; return x; }
   eClash(e, it, card) {
     const st = e.st, mv = it.mv; let d = D(mv.c || '0'), mod = (st.wired ? RULE.mod : 0) - (st.jammed ? RULE.mod : 0) + (st.tuned || 0) + this.stakes.cl + this.foeClash + (this.has('aux') ? 1 : 0);
@@ -94,9 +100,11 @@ class Battle {
   tagged(it, t) { return (it.mv.tags || []).includes(t); }
   pDmgExtra(card, e, open) {
     const d = cardDef(card), q = D(d.p), n = q.n + (this.has('swarm') && q.n >= 3 ? 1 : 0); let x = (this.p.st.edge || 0) * n + (this.p.st.volt || 0) - (this.p.st.brownout ? 3 : 0) + (open ? (this.has('optics') ? 4 : 2) : 0);
-    if (d.per === 'virus' && e) x += e.st.virus || 0; if (d.per === 'block') x += this.p.block; if (d.per === 'speed') x += this.spd(this.p);
+    if (d.per === 'virus' && e) x += e.st.virus || 0; if (d.per === 'block') x += this.p.block; if (d.per === 'speed') x += this.spd(this.p); if (d.per === 'bleed' && e) x += e.st.bleed || 0; if (d.per === 'combo') x += 2 * this.combo(card);
+    if (d.bl) x += 3 * (this.p.st.iai || 0) * d.bl; if (this.warm(card)) x += 1;
     return { q: { n, s: q.s, k: q.k }, x };
   }
+  blkExtra(d) { return (this.has('marrow') ? 1 : 0) + (d.per === 'allvirus' ? this.alive().reduce((n, e) => n + (e.st.virus || 0), 0) : 0); }
   dmgMul(e) { return (e === this.p ? (this.p.st.breach ? 1.5 : 1) : (e.st.breach || (e.d.quota && e.phase === 2) ? 1.5 : 1)) * (this.table === 'dbl' ? 2 : 1); }
   /* exact numbers for the hover preview */
   preview(card, e, it) {
@@ -107,7 +115,7 @@ class Battle {
       if (it.mv.d) out.take = R(it.mv.d, this.eDmgExtra(e, it.mv), this.dmgMul(this.p));
     } else if (e && d.ty === 'atk') out.slow = !(d.all ? this.alive().some(t => this.canOpen(t)) : this.canOpen(e));
     if (d.ty === 'atk') { const { q, x } = this.pDmgExtra(card, e, !it); out.deal = R(q, x, m); }
-    if (d.ty === 'def') { const q = D(d.p), x = this.has('marrow') ? 1 : 0; out.block = [dMin(q, x), dMax(q, x)]; }
+    if (d.ty === 'def') { const q = D(d.p), x = this.blkExtra(d); out.block = [dMin(q, x), dMax(q, x)]; }
     return out;
   }
   incoming() {
@@ -126,6 +134,8 @@ class Battle {
     this.p.energy -= this.cost(card); this.hand.splice(this.hand.indexOf(card), 1); this.played.push(card); let eaten = false;
     await this.io('play', { card, foe: e, intent: it });
     if (it) eaten = await this.clash(card, e, it); else await this.resolveCard(card, e, { open: true });
+    if (d.bl && this.p.st.iai) this.p.st.iai = 0;                                                       // the blade is out
+    if (it && e.hp > 0 && !this.over) await this.bleed(e);
     if (!d.pow) { if (d.ex || eaten) { this.exhaust.push(card); await this.io('exhaust', { card }); } else this.discard.push(card); }
     await this.checkEnd(); this.busy = false; await this.io('idle');
     return true;
@@ -151,13 +161,14 @@ class Battle {
       if (e.d.grudge) F.tuned = (F.tuned || 0) + 1; if (it.mv.bonus === 'interest') F.interest = 0;
       await this.io('clashEnd', { res: 'win', crit, foe: e, intent: it, card, broke: NA - na, mul });
       await this.resolveCard(card, e, { win: true, crit, mul });
+      if (this.p.inst.bell && !this.rang) { this.rang = true; await this.op(['on', 'en', 1], e); }
       if (this.p.inst.rootkit && e.hp > 0) await this.addStatus(e, 'virus', this.p.inst.rootkit);
-      if (d.ty === 'def' && this.has('ballast') && e.hp > 0) await this.hurt(e, 8, {});
+      if (d.ty === 'def' && this.has('ballast') && e.hp > 0) await this.hurt(e, 6, { by: 'ballast' });
       return false;
     }
     await this.io('clashEnd', { res: 'lose', foe: e, intent: it, card, broke: NB - nb, mul: this.cut(NB - nb) });
     if (this.has('skin')) await this.gainBlock(5);
-    if (d.ty === 'def') { const q = rollDice(this.rng, d.p, { mod: this.has('marrow') ? 1 : 0 }); await this.io('powRoll', { r: q, kind: 'blk', who: 'p', half: true }); await this.gainBlock(Math.floor(q.total / 2)); }
+    if (d.ty === 'def') { const q = rollDice(this.rng, d.p, { mod: this.blkExtra(d) }); await this.io('powRoll', { r: q, kind: 'blk', who: 'p', half: true, card }); await this.gainBlock(Math.floor(q.total / 2)); }
     let eaten = false;
     if (this.tagged(it, 'stack')) { it.left = nb - 1; if (it.left < 1) drop(); await this.io('note', { t: it.left < 1 ? 'CALLED' : it.left + ' DICE LEFT', foe: e }); }
     else { drop(); eaten = await this.foeAct(e, it, true, this.cut(NB - nb)); }
@@ -176,43 +187,49 @@ class Battle {
       const { q, x } = this.pDmgExtra(card, e, open), times = crit ? (this.has('fang') ? 3 : 2) : 1; let v = [], tot = 0;
       for (let i = 0; i < times; i++) { const r = rollDice(this.rng, q, { mod: 0 }); v = v.concat(r.v); tot += r.total; }
       const targets = d.all ? this.alive().filter(t => !open || this.canOpen(t)) : [e], sum = Math.max(0, tot + x);
-      await this.io('powRoll', { r: { v, s: q.s, mod: q.k * times + x, total: Math.floor(sum * mul) }, kind: 'dmg', who: 'p', crit, foe: e, targets, mul });
-      for (const t of targets) await this.hurt(t, Math.floor(sum * mul * this.dmgMul(t)), { crit });
+      await this.io('powRoll', { r: { v, s: q.s, mod: q.k * times + x, total: Math.floor(sum * mul) }, kind: 'dmg', who: 'p', crit, foe: e, targets, mul, card, win });
+      await this.strike(targets.map(t => [t, Math.floor(sum * mul * this.dmgMul(t))]), { card, crit, hits: v.length });
     }
     if (d.ty === 'def') {
-      const times = crit ? (this.has('fang') ? 3 : 2) : 1; let v = [], tot = 0, q = D(d.p); const x = this.has('marrow') ? 1 : 0;
+      const times = crit ? (this.has('fang') ? 3 : 2) : 1; let v = [], tot = 0, q = D(d.p); const x = this.blkExtra(d);
       for (let i = 0; i < times; i++) { const r = rollDice(this.rng, q); v = v.concat(r.v); tot += r.total; }
-      await this.io('powRoll', { r: { v, s: q.s, mod: q.k * times + x, total: Math.floor((tot + x) * mul) }, kind: 'blk', who: 'p', crit, mul }); await this.gainBlock(Math.floor((tot + x) * mul));
+      await this.io('powRoll', { r: { v, s: q.s, mod: q.k * times + x, total: Math.floor((tot + x) * mul) }, kind: 'blk', who: 'p', crit, mul, card, foe: e, win }); await this.gainBlock(Math.floor((tot + x) * mul));
     }
-    for (const f of d.fx || []) if (f[0] === 'on' || (f[0] === 'win' && win) || (f[0] === 'crit' && crit)) await this.op(f, e);
+    if (d.ty === 'prog') await this.io('cast', { card, foe: e });
+    for (const f of d.fx || []) if (f[0] === 'on' || (f[0] === 'win' && win) || (f[0] === 'crit' && crit)) await this.op(f, e, card);
   }
-  async op(f, e) {
+  async op(f, e, card) {
     const [, op, a, b, c] = f, P = this.p;
     if (op === 'st') { if (a === 'self') await this.addStatus(P, b, c); else if (a === 'all') for (const t of this.alive()) await this.addStatus(t, b, c); else if (e && e.hp > 0) await this.addStatus(e, b, c); }
     else if (op === 'draw') await this.drawCards(a);
     else if (op === 'en') { P.energy += a; await this.io('note', { t: '+' + a + ' ENERGY', who: 'p', col: 'en' }); }
     else if (op === 'sync') { P.sync = Math.min(6, P.sync + a); await this.io('note', { t: '+' + a + ' SYNC', who: 'p', col: 'sync' }); }
     else if (op === 'hp') { if (a < 0) await this.hurtPlayer(-a, { pierce: true, raw: true }); else { P.hp = Math.min(P.max, P.hp + a); await this.io('heal', { who: P, n: a }); } }
-    else if (op === 'dmg') { const r = rollDice(this.rng, b), x = (P.st.edge || 0) * r.v.length; for (const t of a === 'all' ? this.alive() : [e]) if (t && t.hp > 0) await this.hurt(t, Math.floor((r.total + x) * this.dmgMul(t)), {}); }
+    else if (op === 'dmg') { const r = rollDice(this.rng, b), x = (P.st.edge || 0) * r.v.length; await this.strike((a === 'all' ? this.alive() : [e]).filter(t => t && t.hp > 0).map(t => [t, Math.floor((r.total + x) * this.dmgMul(t))]), { hits: r.v.length, ...(card && cardDef(card).ty === 'prog' ? { card } : { by: card ? card.id : 'stim' }) }); }
     else if (op === 'blk') await this.gainBlock(rollDice(this.rng, a).total);
     else if (op === 'mult') { if (e && e.st[a]) await this.addStatus(e, a, e.st[a], true); }
-    else if (op === 'inst') { P.inst[a] = a === 'hive' || a === 'rootkit' ? (P.inst[a] || 0) + b : 1; await this.io('note', { t: 'INSTALLED', who: 'p', col: 'prog' }); }
+    else if (op === 'inst') { P.inst[a] = a === 'hive' || a === 'rootkit' ? (P.inst[a] || 0) + b : 1; await this.io('inst', { id: a }); await this.io('note', { t: 'INSTALLED', who: 'p', col: 'prog' }); }
   }
   async addStatus(t, id, n, raw) {
     if (id === 'virus' && t !== this.p && !raw && this.has('toxic')) n++;
-    t.st[id] = (t.st[id] || 0) + n; await this.io('status', { who: t, id, n });
+    t.st[id] = Math.min(id === 'iai' ? 4 : 999, (t.st[id] || 0) + n); await this.io('status', { who: t, id, n });
   }
   async gainBlock(n) { this.p.block += n; await this.io('block', { who: this.p, n }); }
-  async hurt(e, n, o = {}) {
-    if (e.hp <= 0) return; let hp = n; if (!o.pierce) { const b = Math.min(e.block, n); e.block -= b; hp = n - b; }
-    e.hp = Math.max(0, e.hp - hp); this.stats.dealt += hp; await this.io('hurt', { who: e, n: hp, blocked: n - hp, crit: o.crit, dot: o.dot });
-    if (e.hp <= 0) { e.intents = []; await this.io('die', { who: e }); }
-    else if (e.d.p2 && e.phase === 1 && e.hp <= e.max / 2) { e.phase = 2; e.t = 0; await this.io('phase', { foe: e, t: e.d.p2 }); }
+  /* One blow. Everyone it touches is hurt first and shown together, then each deals with it.
+     o: card, or by (what else did it), or dot; crit, hits (damage dice), pierce */
+  async strike(list, o = {}) {
+    const L = []; for (const [e, n] of list) { if (e.hp <= 0) continue; let hp = n; if (!o.pierce) { const b = Math.min(e.block, n); e.block -= b; hp = n - b; } e.hp = Math.max(0, e.hp - hp); this.stats.dealt += hp; L.push({ who: e, n: hp, blocked: n - hp, dead: e.hp <= 0 }); }
+    if (!L.length) return; await this.io('strike', { list: L, last: !this.alive().length, ...o });
+    for (const { who: e } of L) {
+      if (e.hp <= 0) { e.intents = []; await this.io('die', { who: e, last: !this.alive().length }); if (this.has('zero') && e.st.virus) { const t = this.alive(); if (t.length) await this.addStatus(this.rng.pick(t), 'virus', e.st.virus, true); } }
+      else if (e.d.p2 && e.phase === 1 && e.hp <= e.max / 2) { e.phase = 2; e.t = 0; await this.io('phase', { foe: e, t: e.d.p2 }); }
+    }
     if (!this.alive().length) await this.checkEnd();
   }
+  hurt(e, n, o = {}) { return this.strike([[e, n]], o); }
   async hurtPlayer(n, o = {}) {
     let hp = n; if (!o.pierce) { const b = Math.min(this.p.block, n); this.p.block -= b; hp = n - b; }
-    this.p.hp = Math.max(0, this.p.hp - hp); await this.io('hurt', { who: this.p, n: hp, blocked: n - hp, dot: o.dot });
+    this.p.hp = Math.max(0, this.p.hp - hp); await this.io('strike', { list: [{ who: this.p, n: hp, blocked: n - hp, dead: this.p.hp <= 0 }], dot: o.dot, foe: o.foe, intent: o.intent, hits: o.hits });
     if (this.p.hp <= 0) await this.checkEnd();
   }
   async checkEnd() { if (this.over) return; if (this.p.hp <= 0) { this.over = 'lose'; await this.io('end', { r: 'lose' }); } else if (!this.alive().length) { this.over = 'win'; await this.io('end', { r: 'win' }); } }
@@ -223,7 +240,7 @@ class Battle {
     if (mv.d) {
       const x = this.eDmgExtra(e, mv), r = rollDice(this.rng, mv.d, { mod: x }), n = Math.floor(r.total * mul * this.dmgMul(this.p));
       await this.io('powRoll', { r: { ...r, total: n }, kind: 'dmg', who: 'e', foe: e, intent: it, solo: !beatCard, mul });
-      await this.hurtPlayer(n, { pierce: this.tagged(it, 'pierce') }); if (this.over) return false;
+      await this.hurtPlayer(n, { pierce: this.tagged(it, 'pierce'), foe: e, intent: it, hits: r.v.length }); if (this.over) return false;
       if (mv.bonus === 'spark') e.st.spark = 0;
     } else await this.io('foeBuff', { foe: e, intent: it });
     for (const f of mv.fx || []) {
@@ -237,6 +254,7 @@ class Battle {
     return eaten;
   }
   tick(t, ids) { for (const id of ids) if (t.st[id] > 0) t.st[id]--; }
+  async bleed(e) { const n = e.st.bleed; if (!n) return; e.st.bleed--; await this.io('dot', { who: e, id: 'bleed', n }); await this.hurt(e, n, { pierce: true, dot: 'bleed' }); }
   async dot(t) { for (const id of ['virus', 'burn']) if (t.st[id] > 0 && t.hp > 0) { const n = t.st[id]--; await this.io('dot', { who: t, id, n }); if (t === this.p) await this.hurtPlayer(n, { pierce: true, dot: id }); else await this.hurt(t, n, { pierce: true, dot: id }); if (this.over) return; } }
   async endTurn() {
     if (this.busy || this.over) return; this.busy = true; this.phase = 'foe';
@@ -244,7 +262,7 @@ class Battle {
     await this.io('endTurn'); this.tick(this.p, ['jammed', 'wired', 'brownout', 'haste', 'slow']);
     for (const e of this.foes) if (e.d.quota && e.hp > 0 && this.winsTurn < 1) { await this.io('note', { t: 'QUOTA MISSED', foe: e, col: 'lose' }); await this.addStatus(e, 'tuned', 1); }
     this.foes.forEach(e => e.block = 0);
-    for (const e of [...this.foes].sort((x, y) => this.spd(y) - this.spd(x))) { for (const it of e.intents.slice()) { if (e.hp <= 0 || this.over) break; const i = e.intents.indexOf(it); if (i >= 0) e.intents.splice(i, 1); await this.foeAct(e, it, false, this.foeCut(it)); } if (this.over) { this.busy = false; return; } }
+    for (const e of [...this.foes].sort((x, y) => this.spd(y) - this.spd(x))) { for (const it of e.intents.slice()) { if (e.hp <= 0 || this.over) break; const i = e.intents.indexOf(it); if (i >= 0) e.intents.splice(i, 1); await this.foeAct(e, it, false, this.foeCut(it)); if (e.hp > 0 && !this.over) await this.bleed(e); } if (this.over) { this.busy = false; return; } }
     for (const e of this.alive()) { this.tick(e, ['jammed', 'wired', 'brownout', 'breach', 'haste', 'slow']); await this.dot(e); if (this.over) { this.busy = false; return; } }
     await this.dot(this.p); this.tick(this.p, ['breach']); if (this.over) { this.busy = false; return; }
     this.lastPlayed = this.played; this.phase = 'you';

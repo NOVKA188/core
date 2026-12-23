@@ -214,9 +214,13 @@ class World {
     if (p.dcd > 0) P.r(p.x - 7, p.y + 3, 14, 2, C.ink).r(p.x - 6.5, p.y + 3.5, 13 * (1 - p.dcd / (p.dcm || .85)), 1, '#46e6f5'); this.fieldMarks(P, g, t, VW, VH, cx, cy); for (const q of this.parts) if (q.txt) pxText(g, q.txt, q.x, q.y, q.c); g.restore();
   }
   drawHero(g, P, p, t, put) {
-    shadow(g, p.x, p.y, 8); const id = this.run.hero, gid = gunSprite(this.run.gun, id), up = Math.sin(p.aim) < -.5, mv = p.moving && p.dash <= 0, gun = () => {
-      const a = p.aim, k = p.kick || 0, c = sprite(gid).fr(0, 0).r, gx = p.x + (p.left ? -3 : 3) - Math.cos(a) * k * 3, gy = p.y - 9 - Math.sin(a) * k * 2; g.save(); g.translate(gx, gy); g.rotate(a); if (p.left) g.scale(1, -1); g.drawImage(c, -4, -3, c.width / HD, c.height / HD); if (k > .55) { const q = new Pen(g), x = c.width / HD - 4; q.r(x, -3.5, 3, 6, '#ff9a3a').r(x, -2.5, 6, 4, '#ffd36a').r(x, -1.5, 8, 2, '#fff6d8'); } g.restore(); P.r(gx - 2, gy - 1.5, 4, 4, C.ink).r(gx - 1.5, gy - 1, 3, 3, '#262a36').r(gx - 1.5, gy - 1, 3, 1, '#41475a'); };
-    const o = { left: p.left, frame: mv ? p.run * 1.25 : t * 6, run: mv, alpha: p.safe > 0 && Math.floor(t * 14) % 2 && this.locked ? .5 : 1 }; if (up) gun(); put(id, p.x, p.y, o); if (!up) gun();
+    shadow(g, p.x, p.y, 8); const id = this.run.hero, gid = gunSprite(this.run.gun, id), up = Math.sin(p.aim) < -.5, mv = p.moving && p.dash <= 0, own = gid === 'gun_' + id, sword = own && id === 'tavi', glove = own && id === 'rook', gun = () => {
+      if (sword) { /* carried low, then swept through the aim; the next swing comes back the other way */
+        const k = p.kick || 0, w = p.sw || 1, q = 1 - k, a = p.aim + w * lerp(-1.5, 1.25, k ? ease.out(q) : 1), c = sprite(gid).fr(0, 0).r, gx = p.x + Math.cos(p.aim) * (3 + k * 4), gy = p.y - 8 + Math.sin(p.aim) * (2 + k * 3); if (k) { g.globalAlpha = Math.min(1, k * 2); bladeArc(P, p.x, p.y - 8, 26, p.aim - 1.5 * w, a, 9 * k, FC.steel, .8); g.globalAlpha = 1; }
+        g.save(); g.translate(gx, gy); g.rotate(a); if (w < 0) g.scale(1, -1); g.drawImage(c, -4.5, -4, c.width / HD, c.height / HD); g.restore(); P.r(gx - 1.5, gy - 1.5, 3, 3, C.ink).r(gx - 1, gy - 1, 2, 2, '#ffe3c4'); return;
+      }
+      const a = p.aim, k = glove ? -2.6 * (p.kick || 0) : p.kick || 0, c = sprite(gid).fr(0, 0).r, gx = p.x + (p.left ? -3 : 3) - Math.cos(a) * k * 3, gy = p.y - 9 - Math.sin(a) * k * 2; g.save(); g.translate(gx, gy); g.rotate(a); if (p.left) g.scale(1, -1); g.drawImage(c, -4, -3, c.width / HD, c.height / HD); if (k > .55) { const q = new Pen(g), x = c.width / HD - 4; q.r(x, -3.5, 3, 6, '#ff9a3a').r(x, -2.5, 6, 4, '#ffd36a').r(x, -1.5, 8, 2, '#fff6d8'); } g.restore(); if (!glove) P.r(gx - 2, gy - 1.5, 4, 4, C.ink).r(gx - 1.5, gy - 1, 3, 3, '#262a36').r(gx - 1.5, gy - 1, 3, 1, '#41475a'); };
+    const o = { left: p.left, act: sword ? 'drawn' : undefined, frame: mv ? p.run * 1.25 : t * 6, run: mv, alpha: p.safe > 0 && Math.floor(t * 14) % 2 && this.locked ? .5 : 1 }; if (up) gun(); put(id, p.x, p.y, o); if (!up) gun();
   }
   /* hidden doors look like wall with a hairline crack */
   drawGate(P, g, q, t) {
