@@ -1,0 +1,239 @@
+'use strict';
+/* Draws a Battle: canvas for fighters, dice and hits; DOM for cards, intents and bars. */
+const $ = (s, r = document) => r.querySelector(s);
+const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+const ease = { out: t => 1 - (1 - t) ** 3, in: t => t * t * t, back: t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2, lin: t => t };
+
+function diceChip(kind, str, range, cls = '') { const ic = kind === 'clash' ? icon('clash', C.cy3) : kind === 'blk' ? icon('blk', C.white) : icon('dmg', C.ink); return `<span class="dc ${kind} ${cls}">${ic}<b>${str}</b>${range ? `<em>${range}</em>` : ''}</span>`; }
+/* one card as HTML; live = battle, to show current modifiers */
+function cardHTML(card, live) {
+  const d = cardDef(card), R = ['Starter', 'Common', 'Uncommon', 'Rare'][d.ra]; let cl = '', pw = '';
+  if (d.cl) { const a = live ? live.pClash(card) : { d: D(d.cl), o: {} }, q = a.o.down ? { ...a.d, s: sizeDown(a.d.s) } : a.d, m = a.o.mod || 0; cl = diceChip('clash', dStr(q, m), dMin(q, m) + '–' + dMax(q, m), m > 0 || a.o.adv ? 'good' : m < 0 || a.o.down ? 'bad' : ''); }
+  if (d.p) { if (d.ty === 'atk') { const a = live ? live.pDmgExtra(card, null, false) : { q: D(d.p), x: 0 }; const x = a.x; pw = diceChip('dmg', dStr(a.q, x), dMin(a.q, x) + '–' + dMax(a.q, x), x > 0 ? 'good' : x < 0 ? 'bad' : ''); } else pw = diceChip('blk', d.p, dMin(d.p) + '–' + dMax(d.p)); }
+  return `<div class="card ${d.ty} r${d.ra}${card.up ? ' up' : ''}"><span class="cost">${d.c}</span><span class="nm">${cardName(card)}</span><img class="art" alt="" src="${artURL(d.art, d.ty)}">${cl}${pw}<p>${cardText(card)}</p><span class="ty">${{ atk: 'Attack', def: 'Defence', prog: 'Program' }[d.ty]}<s>${R}</s></span></div>`;
+}
+function keywordsFor(card) {
+  const d = cardDef(card), ids = new Set(); (d.fx || []).forEach(f => { if (f[1] === 'st') ids.add(f[3]); if (f[1] === 'mult') ids.add(f[2]); if (f[1] === 'inst' && f[2] === 'rootkit') ids.add('virus'); if (f[1] === 'inst' && f[2] === 'hive') ids.add('edge'); }); if (d.per === 'virus') ids.add('virus');
+  let h = [...ids].map(i => `<div>${statusIcon(i)}<b>${STATUS[i].n}</b> ${STATUS[i].t}</div>`).join('');
+  if ((d.fx || []).some(f => f[1] === 'sync')) h += `<div>${icon('sync', C.cy)}<b>SYNC</b> Win clashes to earn it. Spend 2 to reroll, or 3 to Overclock.</div>`;
+  if ((d.fx || []).some(f => f[0] === 'crit')) h += `<div>${icon('dmg', C.yel)}<b>Crit</b> Win a clash with every clash die on its highest face. Damage is rolled twice.</div>`;
+  if (d.ex) h += '<div><b>Exhaust</b> Leaves your deck until the battle ends.</div>'; if (d.pow) h += '<div><b>Install</b> Lasts all battle. The card is used up until the battle ends.</div>';
+  return h;
+}
+
+class BattleView {
+  constructor(game, root) { this.g = game; this.root = root; this.live = false; }
+  open(b, floor) {
+    this.b = b; this.floor = floor; this.live = true; this.t = 0; this.skip = false; this.pops = []; this.dice = []; this.big = []; this.sparks = []; this.dim = 0; this.dimT = 0; this.shake = 0; this.arm = null; this.cards = new Map(); this.flash = 0; this.banner = null;
+    this.h = this.mk('p'); this.f = b.foes.map(e => this.mk(e)); this.root.hidden = false; this.root.className = 'battle';
+    this.root.innerHTML = `<div id="foes"></div><div id="me" class="fighter"></div><div id="table" hidden></div>
+      <button id="orb" title="Energy"></button><div id="sync"><div class="pips"></div><button id="oc" class="btn small">Overclock</button></div>
+      <button id="drawp" class="pile" title="Draw pile"></button><button id="discp" class="pile" title="Discard pile"></button>
+      <button id="end" class="btn big">End turn</button><div id="hand"></div><div id="bstims"></div><div id="inc"></div><div id="tipbar"></div>`;
+    $('#end').onclick = () => this.endTurn(); $('#oc').onclick = () => this.overclock(); $('#orb').onclick = () => {};
+    $('#drawp').onclick = () => this.g.ui.deck(b.draw.slice().sort((x, y) => x.id < y.id ? -1 : 1), 'Draw pile (sorted)'); $('#discp').onclick = () => this.g.ui.deck(b.discard, 'Discard pile');
+    $('#foes').innerHTML = b.foes.map(e => `<div class="foe" data-u="${e.uid}"><div class="intents"></div><button class="body" aria-label="${ENEMIES[e.id].n}"></button><div class="plate"></div></div>`).join('');
+    b.foes.forEach(e => { const n = $(`.foe[data-u="${e.uid}"] .body`); n.onclick = () => this.tapFoe(e); n.onpointerenter = ev => { if (ev.pointerType === 'mouse' && !this.arm) this.tipFoe(e, n); }; n.onpointerleave = () => this.g.ui.tip(null); });
+    this.root.onpointerdown = ev => { if (this.g.cine) return; if (this.b.busy) this.skip = true; else if (this.arm && ev.target === this.root) this.selfOrCancel(); };
+    this.layout(); this.home(); this.sync(true);
+  }
+  mk(e) { return { e, x: 0, y: 0, hx: 0, off: 0, oy: 0, fl: 0, sq: 1, a: 1, atk: 0, dead: false, face: e !== 'p' }; }
+  close() { this.live = false; this.root.hidden = true; this.root.innerHTML = ''; this.g.ui.tip(null); }
+
+  layout() {
+    const VW = this.VW = this.g.vw, VH = this.VH = this.g.vh, por = this.por = VH > VW * 1.05; this.gy = Math.round(VH * (por ? .47 : .585)); this.bg = paintBackdrop(this.floor, VW, VH, this.gy);
+    this.h.hx = Math.round(VW * (por ? .17 : .18)); const n = this.f.length, a = por ? .33 : .36, w = .985 - a; this.f.forEach((f, i) => { f.hx = Math.round(VW * (a + w * (i + .5) / n)); f.colw = VW * w / n; }); this.root.classList.toggle('narrow', VW * w / n * this.g.px < 112 * this.g.u);
+    if (this.b && !this.b.busy) this.home(); this.place();
+  }
+  home() { this.h.x = this.h.hx; this.f.forEach(f => f.x = f.hx); }
+  place() {
+    const k = this.g.px, gy = this.gy * k; for (const f of this.f) { const n = $(`.foe[data-u="${f.e.uid}"]`); if (!n) continue; const s = sprite(f.e.id), h = s.h * k; n.style.left = f.hx * k + 'px'; n.style.top = gy + 'px'; n.style.setProperty('--h', h + 'px'); n.style.setProperty('--w', Math.max(s.w * k, 50) + 'px'); n.style.setProperty('--col', f.colw * k + 'px'); const top = parseFloat(getComputedStyle(this.root).getPropertyValue('--top')) || 0; n.style.setProperty('--up', Math.min(h + 4 * k, gy - top - this.g.u * 62) + 'px'); }
+    const m = $('#me'); if (m) { m.style.left = this.h.hx * k + 'px'; m.style.top = gy + 'px'; }
+    this.layHand();
+  }
+
+  /* ----- DOM state ----- */
+  statuses(st) { return Object.keys(st).filter(k => st[k] > 0).map(k => `<span class="st" data-st="${k}" style="--c:${STATUS[k].col}">${statusIcon(k)}${st[k]}</span>`).join(''); }
+  bar(e) { const p = clamp(e.hp / e.max * 100, 0, 100); return `<div class="hp${e.block ? ' blocked' : ''}"><i class="lag" style="width:${p}%"></i><i style="width:${p}%"></i><b>${e.hp}/${e.max}</b>${e.block ? `<span class="bk">${e.block}</span>` : ''}</div><div class="sts">${this.statuses(e.st)}</div>`; }
+  intentHTML(e, it) {
+    const b = this.b, mv = it.mv, tg = mv.tags || [], c = b.eClash(e, it, null), lock = tg.includes('locked'), hid = tg.includes('hidden'), mir = tg.includes('mirror');
+    const q = c.o.down ? { ...c.d, s: sizeDown(c.d.s) } : c.d; const cs = lock ? 'No clash' : hid ? '??' : mir ? 'Yours+' + (1 + c.o.mod) : dStr(q, c.o.mod);
+    const x = b.eDmgExtra(e, mv), dd = mv.d ? dStr(mv.d, x) : ''; const fx = []; for (const f of mv.fx || []) { if (f[1] === 'st') fx.push(`${statusIcon(f[3])}<u>${f[4]}</u>`); if (f[1] === 'blk') fx.push(`${icon('blk', C.bl)}<u>${f[2]}</u>`); if (f[1] === 'heal' || f[1] === 'healally') fx.push(`${icon('heart', C.grn)}<u>${f[2]}</u>`); if (f[1] === 'eat') fx.push(icon('deck', C.red3)); if (f[1] === 'flag') fx.push(icon('aim', C.red3)); }
+    const tags = tg.filter(t => t !== 'hidden' && t !== 'locked').map(t => `<span class="tg">${TAGS[t].n}</span>`).join('');
+    return `<button class="intent ${mv.k || 'atk'}${lock ? ' lock' : ''}${c.o.adv ? ' adv' : ''}" data-i="${it.uid}"><span class="in">${esc(mv.n)}</span><span class="row">${diceChip('clash', cs)}${dd ? diceChip('dmg', dd) : ''}</span>${fx.length || tags ? `<span class="fx">${fx.join('')}${tags}</span>` : ''}</button>`;
+  }
+  sync(full) {
+    const b = this.b; if (!this.live || !$('#me')) return;
+    $('#me').innerHTML = this.bar(b.p) + `<div class="inst">${Object.keys(b.p.inst).map(k => `<span>${{ deadeye: 'Deadeye', hive: 'Hive', rootkit: 'Rootkit', bunker: 'Bunker' }[k]}</span>`).join('')}</div>`;
+    for (const e of b.foes) { const n = $(`.foe[data-u="${e.uid}"]`); n.classList.toggle('dead', e.hp <= 0); $('.plate', n).innerHTML = `<div class="en">${ENEMIES[e.id].n}</div>` + this.bar(e); const key = e.intents.map(i => i.uid + '|' + this.intentHTML(e, i)).join(); if (n._k !== key) { n._k = key; const box = $('.intents', n); box.innerHTML = e.intents.map(i => this.intentHTML(e, i)).join(''); [...box.children].forEach((x, i) => { const it = e.intents[i]; x.onclick = ev => { ev.stopPropagation(); this.tapIntent(e, it, x); }; x.onpointerenter = ev => { if (ev.pointerType === 'mouse') { if (this.arm && !this.drag) this.aimAt({ foe: e, intent: it, el: x }); else if (!this.arm) this.tipIntent(e, it, x); } }; x.onpointerleave = ev => { if (ev.pointerType === 'mouse') { this.g.ui.tip(null); if (!this.drag) this.aimAt(null); } }; }); } }
+    this.root.querySelectorAll('.st').forEach(s => { s.onpointerenter = () => this.g.ui.tip(s, `<b>${STATUS[s.dataset.st].n}</b><p>${STATUS[s.dataset.st].t}</p>`); s.onpointerleave = () => this.g.ui.tip(null); });
+    $('#orb').innerHTML = `<b>${b.p.energy}</b>`; $('#orb').classList.toggle('empty', b.p.energy <= 0);
+    $('#sync .pips').innerHTML = `<span>SYNC</span>` + [0, 1, 2, 3, 4, 5].map(i => `<i class="${i < b.p.sync ? 'on' : ''}"></i>`).join(''); $('#oc').disabled = b.busy || b.ocUsed || b.p.sync < 3; $('#oc').innerHTML = b.ocUsed ? 'Used' : 'Overclock <s>3</s>';
+    $('#drawp').innerHTML = icon('deck', C.n6) + `<b>${b.draw.length}</b><span>Draw</span>`; $('#discp').innerHTML = icon('deck', C.n5) + `<b>${b.discard.length}</b><span>Discard</span>`;
+    const inc = b.incoming(); $('#inc').innerHTML = inc.raw ? `<b>Incoming ${inc.lo === inc.hi ? inc.hi : inc.lo + '–' + inc.hi}</b>` : ''; $('#inc').classList.toggle('dead', inc.hi >= b.p.hp);
+    const tb = $('#table'); tb.hidden = !b.table; if (b.table) tb.innerHTML = `<b>${TABLE[b.table].n}</b> ${TABLE[b.table].t} <em>Next: ${TABLE[b.tableNext].n}</em>`;
+    $('#end').classList.toggle('glow', !b.busy && !b.over && !b.hand.some(c => b.canPlay(c))); $('#end').disabled = b.busy;
+    $('#bstims').innerHTML = this.g.run.stims.map((s, i) => `<button class="stim" data-i="${i}" title="${STIMS[s].n}: ${STIMS[s].t}"><img alt="" src="${stimURL(s)}"></button>`).join('');
+    $('#bstims').querySelectorAll('button').forEach(x => { const s = this.g.run.stims[x.dataset.i]; x.onclick = async () => { if (b.busy || b.over) return; this.g.run.stims.splice(+x.dataset.i, 1); this.g.ui.tip(null); await b.useStim(s); }; x.onpointerenter = () => this.g.ui.tip(x, `<b>${STIMS[s].n}</b><p>${STIMS[s].t}</p>`); x.onpointerleave = () => this.g.ui.tip(null); });
+    this.hand();
+    for (const f of this.f) f.hpLag = f.e.hp;
+  }
+  hand() {
+    const b = this.b, box = $('#hand'); if (!box) return; const keep = new Set(b.hand);
+    for (const [c, n] of this.cards) if (!keep.has(c)) { n.remove(); this.cards.delete(c); }
+    b.hand.forEach(c => { let n = this.cards.get(c); const h = cardHTML(c, b); if (!n) { n = document.createElement('div'); n.className = 'slot fresh'; n.tabIndex = 0; box.appendChild(n); this.cards.set(c, n); this.bindCard(n, c); requestAnimationFrame(() => requestAnimationFrame(() => n.classList.remove('fresh'))); } if (n._h !== h) { n.innerHTML = h; n._h = h; } n.classList.toggle('no', !b.canPlay(c)); n.classList.toggle('sel', this.arm === c); n.setAttribute('aria-label', cardName(c)); });
+    this.layHand();
+  }
+  layHand() {
+    const b = this.b, n = b ? b.hand.length : 0; if (!n || !$('#hand')) return; const u = this.g.u, W = this.root.clientWidth / u, cw = 144, sp = Math.min(this.por ? 112 : 128, (W - (this.por ? 24 : 292) - cw) / Math.max(1, n - 1));
+    b.hand.forEach((c, i) => { const s = this.cards.get(c); if (!s) return; const o = i - (n - 1) / 2; s.style.setProperty('--x', o * sp * u + 'px'); s.style.setProperty('--y', Math.abs(o) ** 1.6 * 2.6 * u + 'px'); s.style.setProperty('--r', o * (this.por ? 2.4 : 1.8) + 'deg'); s.style.zIndex = 10 + i; });
+  }
+
+  /* ----- targeting ----- */
+  bindCard(n, c) {
+    n.onpointerenter = ev => { if (ev.pointerType !== 'mouse' || this.drag) return; const k = keywordsFor(c); if (k && !this.arm) this.g.ui.tip(n, k, 'kw'); };
+    n.onpointerleave = () => { if (!this.arm) this.g.ui.tip(null); };
+    n.onpointerdown = ev => {
+      if (ev.button > 0) return; ev.stopPropagation(); if (this.b.busy) { this.skip = true; return; } this.g.ui.tip(null);
+      if (!this.b.canPlay(c)) { SFX.play('bad'); n.classList.remove('nope'); void n.offsetWidth; n.classList.add('nope'); this.hint('Not enough Energy.'); return; }
+      const was = this.arm === c, x0 = ev.clientX, y0 = ev.clientY; let mv = false; this.pick(c); try { n.setPointerCapture(ev.pointerId); } catch (e) {}
+      n.onpointermove = e => { if (!mv && Math.hypot(e.clientX - x0, e.clientY - y0) > 9) { mv = true; this.drag = true; n.classList.add('drag'); } if (mv) { this.mx = e.clientX; this.my = e.clientY; this.aimAt(this.hit(e.clientX, e.clientY, c)); } };
+      const up = e => { n.onpointermove = n.onpointerup = n.onpointercancel = null; n.classList.remove('drag'); this.drag = false; if (mv) { const t = e.type === 'pointerup' && this.hit(e.clientX, e.clientY, c); if (t) this.commit(t); else this.pick(null); } else if (was) { if (this.canSelf(c)) this.commit({ self: true }); else this.pick(null); } };
+      n.onpointerup = up; n.onpointercancel = up;
+    };
+  }
+  canSelf(c) { const d = cardDef(c); return d.ty === 'def' || (d.ty === 'prog' && !this.b.needsFoe(c)) || (d.ty === 'atk' && d.all); }
+  pick(c) {
+    this.arm = c; this.aimAt(null); this.root.classList.toggle('arming', !!c); for (const [k, n] of this.cards) n.classList.toggle('sel', k === c); this.root.classList.remove('t-int', 't-foe', 't-self');
+    if (c) { SFX.play('ui'); const d = cardDef(c); if (d.cl) this.root.classList.add('t-int'); if (d.ty !== 'def' && (this.b.needsFoe(c) || d.all)) this.root.classList.add('t-foe'); if (this.canSelf(c)) this.root.classList.add('t-self'); this.hint(d.cl ? (d.ty === 'atk' ? 'Drop on an intent to clash, or on an enemy for an Open Shot.' : 'Drop on an intent to clash, or on the arena to just Block.') : this.b.needsFoe(c) ? 'Choose an enemy.' : 'Drop on the arena, or tap the card again.'); } else this.hint('');
+  }
+  hint(t) { const n = $('#tipbar'); if (n) { n.textContent = t; n.classList.toggle('on', !!t); } }
+  hit(x, y, c) {
+    const d = cardDef(c), k = 14; let best = null, bd = 1e9;
+    if (d.cl) this.root.querySelectorAll('.intent:not(.lock)').forEach(n => { const r = n.getBoundingClientRect(); if (x > r.left - k && x < r.right + k && y > r.top - k && y < r.bottom + k) { const q = Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2); if (q < bd) { bd = q; const t = this.byIntent(+n.dataset.i); if (t) best = { ...t, el: n }; } } });
+    if (best) return best;
+    if (this.b.needsFoe(c) || (d.ty === 'atk' && d.all)) { this.root.querySelectorAll('.foe:not(.dead) .body').forEach(n => { const r = n.getBoundingClientRect(); if (x > r.left - k && x < r.right + k && y > r.top - k * 2 && y < r.bottom + k * 4) { const q = Math.abs(x - (r.left + r.right) / 2); if (q < bd) { bd = q; best = { foe: this.b.foes[+n.parentNode.dataset.u], el: n }; } } }); if (best) return best; }
+    if (this.canSelf(c) && y < $('#hand').getBoundingClientRect().top - 6) return { self: true, el: $('#me') };
+    return null;
+  }
+  byIntent(uid) { for (const e of this.b.foes) for (const it of e.intents) if (it.uid === uid) return { foe: e, intent: it }; }
+  tapIntent(e, it, n) { if (this.b.busy) { this.skip = true; return; } if (!this.arm) return this.tipIntent(e, it, n); if (!cardDef(this.arm).cl || this.b.tagged(it, 'locked')) { SFX.play('bad'); this.hint(cardDef(this.arm).cl ? 'Locked: this attack cannot be clashed. Block it.' : 'Programs cannot clash.'); return; } if (this.g.touch && !(this.aim && this.aim.intent === it)) { this.aimAt({ foe: e, intent: it, el: n }); this.hint('Tap the intent again to clash.'); return; } this.commit({ foe: e, intent: it }); }
+  tapFoe(e) { if (this.b.busy) { this.skip = true; return; } if (!this.arm) return this.tipFoe(e, $(`.foe[data-u="${e.uid}"] .body`)); const d = cardDef(this.arm); if (d.ty === 'def') { this.selfOrCancel(); return; } this.commit(this.b.needsFoe(this.arm) || d.all ? { foe: e } : { self: true }); }
+  selfOrCancel() { if (this.arm && this.canSelf(this.arm)) this.commit({ self: true }); else this.pick(null); }
+  async commit(t) { const c = this.arm; if (!c) return; this.pick(null); this.g.ui.tip(null); this.skip = false; const ok = await this.b.play(c, t.self ? null : t); if (!ok && !this.b.over) SFX.play('bad'); }
+  async endTurn() { const b = this.b; if (b.busy || b.over) { this.skip = true; return; } const inc = b.incoming(); if (inc.lo >= b.p.hp && !this.sure && b.hand.some(c => b.canPlay(c))) { this.sure = true; SFX.play('alert'); this.hint('This will defeat you. Press End turn again if you are sure.'); setTimeout(() => this.sure = false, 3000); return; } this.sure = false; this.pick(null); this.skip = false; await b.endTurn(); }
+  async overclock() { if (await this.b.overclock()) this.sync(); }
+  aimAt(t) {
+    this.root.querySelectorAll('.aimed').forEach(n => n.classList.remove('aimed')); this.aim = t; let pv = $('#pv'); if (!t || !this.arm) { if (pv) pv.remove(); return; } if (t.el) t.el.classList.add('aimed');
+    const c = this.arm, d = cardDef(c), p = this.b.preview(c, t.foe, t.intent); let h = ''; const pc = x => Math.round(x * 100), rg = a => a[0] === a[1] ? a[0] : a[0] + '–' + a[1];
+    if (t.intent) { const w = pc(p.win), ti = pc(p.tie), l = 100 - w - ti; h = p.hidden ? `<div class="odds"><b>?? %</b> Its dice are hidden</div>` : `<div class="odds ${w >= 60 ? 'g' : w >= 40 ? 'y' : 'r'}"><b>${w}%</b> win<span>${ti ? ti + '% tie · ' : ''}${l}% lose</span></div><div class="ob"><i style="width:${w}%"></i><i style="width:${ti}%"></i><i style="width:${l}%"></i></div>`; h += `<div class="w">Win: ${d.ty === 'atk' ? `deal ${rg(p.deal)}` : `gain ${rg(p.block)} Block`}, cancel it</div><div class="l">Lose: ${this.b.tagged(t.intent, 'stack') ? 'weaken it by your roll' : t.intent.mv.d ? `take ${rg(p.take)}${d.ty === 'def' ? ', half Block' : ''}` : 'it takes effect now'}</div>`; if (this.b.inverted(t.intent)) h += '<div class="inv">Inverted: lowest total wins</div>'; if (!p.hidden && t.intent.mv.d && p.take && p.take[1] >= this.b.p.hp) h += '<div class="inv">Losing could defeat you</div>'; }
+    else if (d.ty === 'atk') h = `<div class="w">Open Shot: deal ${rg(p.deal)}</div><div>Always hits. Does not cancel its attacks.</div>`; else if (d.ty === 'def') h = `<div class="w">Gain ${rg(p.block)} Block</div>`; else h = `<div class="w">${cardText(c)}</div>`;
+    if (!pv) { pv = el('<div id="pv"></div>'); this.root.appendChild(pv); } pv.innerHTML = h; const r = (t.el || $('#me')).getBoundingClientRect(), o = this.root.getBoundingClientRect(), w = pv.offsetWidth, ph = pv.offsetHeight; let x = r.left - o.left + r.width / 2 - w / 2, y = r.bottom - o.top + 8 * this.g.u; if (t.self || !t.intent) y = r.top - o.top - ph - 8 * this.g.u; pv.style.left = clamp(x, 6, o.width - w - 6) + 'px'; pv.style.top = clamp(y, 6, o.height - ph - 6) + 'px';
+  }
+  tipIntent(e, it, n) {
+    const mv = it.mv, b = this.b, c = b.eClash(e, it, null), x = b.eDmgExtra(e, mv), tg = mv.tags || []; let h = `<b>${esc(mv.n)}</b>`;
+    if (!tg.includes('locked')) h += `<p>${tg.includes('hidden') ? 'Clash dice hidden.' : tg.includes('mirror') ? 'Clash: copies your card, +' + (1 + c.o.mod) + '.' : `Clash ${dStr(c.d, c.o.mod)} (${dMin(c.d, c.o.mod)}–${dMax(c.d, c.o.mod)}).`} Play an Attack or Defence card on this to clash.</p>`; if (mv.d) h += `<p>Damage ${dStr(mv.d, x)} (${dMin(mv.d, x)}–${dMax(mv.d, x)}).</p>`;
+    for (const f of mv.fx || []) { const wc = f[0] === 'winc' ? 'If it beats your card: ' : ''; if (f[1] === 'st') h += `<p>${wc}${f[2] === 'you' ? 'You get' : f[2] === 'me' ? 'It gains' : 'All enemies gain'} <b>${STATUS[f[3]].n} ${f[4]}</b>. ${STATUS[f[3]].t}</p>`; if (f[1] === 'blk') h += `<p>Gains ${f[2]} Block.</p>`; if (f[1] === 'heal') h += `<p>${wc}heals ${f[2]}.</p>`; if (f[1] === 'healally') h += `<p>Heals its most wounded ally by ${f[2]}.</p>`; if (f[1] === 'eat') h += `<p>${wc}that card is Exhausted.</p>`; if (f[1] === 'flag') h += '<p>Loads a 2d6+6 shot for next turn that cannot be clashed. Win this clash to stop it.</p>'; }
+    if (mv.bonus) h += `<p>${{ pack: '+1 damage for each other Skitter alive.', spark: '+4 damage for each Spark.', interest: 'Interest adds to clash and damage.' }[mv.bonus]}</p>`; tg.forEach(t => h += `<p><b>${TAGS[t].n}</b>: ${TAGS[t].t}</p>`); this.g.ui.tip(n, h);
+  }
+  tipFoe(e, n) { this.g.ui.tip(n, `<b>${ENEMIES[e.id].n}</b><p>${ENEMIES[e.id].tip}</p>`); }
+
+  /* ----- animation ----- */
+  async W(ms) { const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); while (performance.now() - t0 < d && !this.skip) await new Promise(r => requestAnimationFrame(r)); }
+  async tw(o, to, ms, e = ease.out) { const from = {}; for (const k in to) from[k] = o[k]; const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); for (;;) { const t = this.skip ? 1 : Math.min(1, (performance.now() - t0) / d); for (const k in to) o[k] = lerp(from[k], to[k], e(t)); if (t >= 1) break; await new Promise(r => requestAnimationFrame(r)); } }
+  act(e) { return e === this.b.p || e === 'p' ? this.h : this.f[e.uid]; }
+  top(a) { return this.gy - (a === this.h ? 26 : sprite(a.e.id).h); }
+  pop(a, t, c, sc = 2, dy = 0) { this.pops.push({ x: a.x + (Math.random() * 8 - 4), y: this.top(a) + 4 + dy, t: 0, m: .95, s: t, c, sc }); }
+  spark(x, y, cols, n = 12, sp = 90) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); this.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, t: .3 + Math.random() * .3, c: cols[i % cols.length] }); } }
+  say(t, col, ms = 700) { this.banner = { t, col, t0: this.t, ms: ms / 1000 }; }
+  async rollGroup(vals, sides, mod, cx, y, o) {
+    const per = 6, sp = 20, D1 = vals.map((v, i) => { const row = Math.floor(i / per), inr = Math.min(per, vals.length - row * per), k = i % per; return { n: sides, v, x: cx + (k - (inr - 1) / 2) * sp, y: y - row * 19, set: false, t0: performance.now() + i * 20, max: v >= sides, ...o }; }); this.dice.push(...D1); return { D1, mod };
+  }
+  async settle(groups, tumble) { const t0 = performance.now(); let n = 0; await this.W(tumble); const m = Math.max(...groups.map(g => g.D1.length)); for (let i = 0; i < m; i++) { groups.forEach(g => { if (g.D1[i]) g.D1[i].set = true; }); SFX.play('settle', Math.min(8, i)); if (i < 6) await this.W(m > 4 ? 32 : 55); } }
+
+  async on(type, d) {
+    const b = this.b, h = this.h, g = this.g; if (!this.live) return;
+    switch (type) {
+      case 'begin': this.sync(true); { const bs = b.foes.find(f => f.d.boss || f.d.elite); if (bs) { SFX.play('boss'); this.say(bs.d.n.toUpperCase().replace(/[^A-Z0-9 !]/g, ' '), C.red3, 1300); await this.W(1100); } else await this.W(250); } break;
+      case 'turn': this.sync(); g.tut('turn', b); await this.W(160); break;
+      case 'banner': this.say(d.t, d.col === 'win' ? C.grn : C.red3, 800); SFX.play(d.col === 'win' ? 'win' : 'lose'); await this.W(650); break;
+      case 'draw': this.hand(); SFX.play('draw', b.hand.length); await this.W(45); break;
+      case 'shuffle': SFX.play('dash'); this.sync(); break;
+      case 'play': this.sync(); SFX.play('card'); if (d.intent) { this.root.classList.add('cine'); this.dimT = .55; } await this.W(60); break;
+      case 'clashRoll': {
+        const a = this.act(d.foe), cx = Math.round(this.VW / 2), gap = 10, fw = sprite(d.foe.id).w / 2; this.big = []; this.dice = [];
+        if (!d.re) { this.cn = cardName(d.card); this.mn = d.intent.mv.n; h.lead = a.lead = 1; await Promise.all([this.tw(h, { x: h.hx - 4 }, 70), this.tw(a, { x: a.hx + 4 }, 70)]); await Promise.all([this.tw(h, { x: cx - gap - 9 }, 120, ease.in), this.tw(a, { x: cx + gap + fw - 4 }, 120, ease.in)]); this.spark(cx, this.gy - 12, [C.white, C.yel, C.cy3], 14); SFX.play('clang'); this.shake = 2; await this.W(60); await Promise.all([this.tw(h, { x: cx - gap - 22 }, 110), this.tw(a, { x: cx + gap + fw + 10 }, 110)]); }
+        const dy = Math.round(this.por ? this.gy - 118 : Math.max(48, this.gy - 74)), lx = Math.round(cx - this.VW * (this.por ? .25 : .24)), rx = Math.round(cx + this.VW * (this.por ? .25 : .24)); this.cy0 = dy;
+        const L = await this.rollGroup(d.A.v, d.A.s, d.A.mod, lx, dy, { col: C.cy, hi: C.cy3, lo: C.cy1 }), R = await this.rollGroup(d.B.v, d.B.s, d.B.mod, rx, dy, { col: C.red2, hi: C.red3, lo: C.red1 });
+        this.big = [{ x: lx, y: dy - 20 - 19 * Math.floor((d.A.v.length - 1) / 6), s: this.cn, c: C.cy3, sc: 1 }, { x: rx, y: dy - 20 - 19 * Math.floor((d.B.v.length - 1) / 6), s: this.mn, c: C.red3, sc: 1 }]; if (d.A.alt) this.big.push({ x: lx, y: this.big[0].y - 11, s: 'BEST OF 2', c: C.yel, sc: 1 });
+        await this.settle([L, R], 300); const T = (x, r, c) => { const o = { x, y: dy + 13, s: String(r.total), c, sc: 2, m: r.mod }; this.big.push(o); return o; }; const la = T(lx, d.A, C.white), lb = T(rx, d.B, C.white); await this.W(230);
+        const win = d.res === 'win', tie = d.res === 'tie', W1 = win ? la : lb, L1 = win ? lb : la; if (tie) { la.c = lb.c = C.yel; SFX.play('tie'); } else { W1.c = win ? C.grn : C.red3; W1.sc = 3; W1.y -= 3; L1.c = C.n5; if (!win) SFX.play('lose'); } this.big.push({ x: cx, y: dy - 4, s: tie ? 'TIE' : win ? 'WIN' : 'LOSE', c: tie ? C.yel : win ? C.grn : C.red3, sc: 1 }); if (d.inv) this.big.push({ x: cx, y: dy + 8, s: 'LOW', c: C.pu3, sc: 1 }); await this.W(tie || !win ? 330 : 170); break;
+      }
+      case 'askReroll': return this.ask(d);
+      case 'clashEnd': {
+        const a = this.act(d.foe); if (d.res === 'win') { SFX.play(d.crit ? 'crit' : 'win'); if (d.crit) { this.say('CRITICAL', C.yel, 700); this.shake = 4; this.flash = .15; } g.tut('win', b); } else if (d.res === 'tie') { this.spark((h.x + a.x) / 2, this.gy - 14, [C.yel, C.n6], 16); await Promise.all([this.tw(h, { x: h.x - 8 }, 120), this.tw(a, { x: a.x + 8 }, 120)]); } else g.tut('lose', b);
+        await this.W(d.crit ? 320 : 120); this.dice = []; this.big = []; this.sync(); break;
+      }
+      case 'powRoll': {
+        const all = d.targets && d.targets.length > 1, t = d.kind === 'blk' ? h : d.who === 'e' ? h : this.act(d.foe), src = d.who === 'e' ? this.act(d.foe) : h, blk = d.kind === 'blk';
+        if (d.solo) { this.dimT = .3; src.lead = 1; this.say(d.intent.mv.n, C.red3, 700); await this.tw(src, { x: src.hx - 0 + 5 }, 90); }
+        const x = clamp(all ? this.VW * .66 : t.x, 48, this.VW - 48), y = Math.max(26, this.top(t) - 22); this.dice = []; const G = await this.rollGroup(d.r.v, d.r.s, d.r.mod, x, y, blk ? { col: C.bl, hi: C.cy3, lo: C.bl1 } : { col: C.org, hi: C.org3, lo: C.org1 }); await this.settle([G], d.solo ? 130 : 170);
+        this.big = [{ x, y: y + 11, s: (blk ? '+' : '') + (d.half ? Math.floor(d.r.total / 2) : d.r.total), c: blk ? C.cy3 : C.yel, sc: 2 }]; await this.W(150);
+        if (!blk) { const dir = src === h ? 1 : -1, reach = d.solo ? h.x + 26 : t.x - dir * (sprite(src === h ? g.run.hero : src.e.id).w / 2 + 12); await this.tw(src, { x: all ? this.VW * .55 : reach }, 100, ease.in); } else SFX.play('block'); if (all) this.shake = 3; setTimeout(() => { this.dice = []; this.big = []; }, this.skip ? 0 : 260); break;
+      }
+      case 'hurt': {
+        const a = this.act(d.who), dir = a === h ? -1 : 1; if (d.n > 0) { a.fl = .11; SFX.play('hit'); this.shake = Math.min(7, 2 + d.n / 5); this.pop(a, d.n, d.dot ? STATUS[d.dot].col : d.crit ? C.yel : C.white, d.n >= 18 || d.crit ? 3 : 2); this.spark(a.x, this.top(a) + 14, [C.red3, C.org, C.white], 10); if (a === h && d.n >= 10) this.flash = -.18; } else if (d.blocked) { SFX.play('block'); this.pop(a, 'BLOCK', C.cy3, 1); this.spark(a.x - dir * 8, this.top(a) + 14, [C.cy3, C.bl], 8); }
+        this.sync(); await this.W(d.n >= 15 ? 110 : 70); await this.tw(a, { x: a.x + dir * 6 }, 60); await this.W(d.dot ? 160 : 120); break;
+      }
+      case 'die': { const a = this.act(d.who); SFX.play('die'); a.dead = true; this.spark(a.x, this.gy - 14, [C.n5, C.n6, C.red2, C.yel], 26, 130); this.sync(); await this.tw(a, { a: 0, sq: .2 }, 260); break; }
+      case 'block': { const a = this.act(d.who); SFX.play('block'); a.sh = .4; this.pop(a, '+' + d.n, C.cy3, 2); this.sync(); await this.W(130); break; }
+      case 'heal': { SFX.play('heal'); this.pop(this.act(d.who), '+' + d.n, C.grn, 2); this.sync(); await this.W(160); break; }
+      case 'status': { const a = this.act(d.who); SFX.play('status'); this.pop(a, STATUS[d.id].n.replace(/[^A-Za-z ]/g, ' ') + ' ' + d.n, STATUS[d.id].col, 1, -8); this.sync(); await this.W(150); break; }
+      case 'note': { const a = d.foe ? this.act(d.foe) : h; this.pop(a, d.t, { en: C.yel, sync: C.cy, prog: C.pu3, lose: C.red3 }[d.col] || C.white, 1, -8); this.sync(); await this.W(160); break; }
+      case 'foeBuff': { const a = this.act(d.foe); SFX.play('buff'); this.say(d.intent.mv.n, C.pu3, 650); await this.tw(a, { oy: -6 }, 90); await this.tw(a, { oy: 0 }, 110); await this.W(160); break; }
+      case 'phase': { SFX.play('boss'); this.flash = .25; this.shake = 6; this.say('PHASE 2', C.red3, 1000); this.sync(); this.hint(d.t); await this.W(1000); break; }
+      case 'dot': break;
+      case 'overclock': SFX.play('buff'); this.spark(h.x, this.gy - 12, [C.cy, C.yel], 20); this.pop(h, 'OVERCLOCK', C.yel, 1); this.sync(); break;
+      case 'stim': SFX.play('loot'); this.pop(h, STIMS[d.id].n, C.white, 1); break;
+      case 'endTurn': this.pick(null); this.sync(); await this.W(140); break;
+      case 'exhaust': this.pop(h, 'EXHAUSTED', C.n6, 1, -4); break;
+      case 'idle': this.dimT = 0; this.dice = []; this.big = []; this.root.classList.remove('cine'); h.lead = 0; this.f.forEach(f => f.lead = 0); this.skip = false; Promise.all([this.tw(h, { x: h.hx, oy: 0 }, 130), ...this.f.map(f => this.tw(f, { x: f.hx, oy: 0 }, 130))]); this.sync(); g.tut('idle', b); break;
+      case 'end': this.sync(); this.root.classList.remove('cine'); this.dimT = 0; if (d.r === 'win') { await this.W(350); this.say('CLEARED', C.grn, 900); SFX.play('crit'); this.skip = false; await this.W(700); } else { this.h.dead = true; SFX.play('die'); await this.tw(h, { sq: .3, a: .6 }, 500); await sleep(500); } break;
+    }
+    if (type !== 'idle' && b.phase === 'foe' && type === 'hurt') this.f.forEach(f => { if (f.x !== f.hx && !f.dead) this.tw(f, { x: f.hx }, 100); });
+  }
+  ask(d) {
+    if (this.skip) this.skip = false; const n = el(`<div id="ask"><b>${d.res === 'tie' ? 'Tied' : 'You lost the clash'} ${d.A.total} to ${d.B.total}</b><div><button class="btn yes">${d.free ? 'Reroll free' : 'Reroll <s>2 SYNC</s>'}</button><button class="btn dim no">Accept</button></div><p>${Math.round(d.odds * 100)}% to win on a reroll</p></div>`); this.root.appendChild(n); this.g.cine = true; this.g.tut('ask', this.b);
+    return new Promise(r => { const done = v => { n.remove(); this.g.cine = false; this.askKey = null; if (v) SFX.play('d20'); r(v); }; $('.yes', n).onclick = e => { e.stopPropagation(); done(true); }; $('.no', n).onclick = e => { e.stopPropagation(); done(false); }; this.askKey = done; });
+  }
+  key(k) {
+    if (this.askKey) { if (k === 'r' || k === 'Enter') this.askKey(true); else if (k === ' ' || k === 'Escape') this.askKey(false); return true; } const b = this.b;
+    if (b.busy) { if (k === ' ' || k === 'Enter') this.skip = true; return true; }
+    if (/^[0-9]$/.test(k)) { const c = b.hand[(+k + 9) % 10]; if (c) { if (!b.canPlay(c)) { SFX.play('bad'); this.hint('Not enough Energy.'); } else { this.pick(this.arm === c ? null : c); if (this.arm) this.cycle(1); } } return true; }
+    if ((k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') && this.arm) { this.cycle(k === 'ArrowLeft' ? -1 : 1); return true; }
+    if ((k === 'Enter' || k === ' ') && this.arm && this.aim) { this.commit(this.aim); return true; } if (k === 'e') { this.endTurn(); return true; } if (k === 'q') { this.overclock(); return true; } if (k === 'Escape' && this.arm) { this.pick(null); return true; } return false;
+  }
+  cycle(dir) { const c = this.arm, d = cardDef(c), L = []; if (d.cl) this.root.querySelectorAll('.intent:not(.lock)').forEach(n => { const t = this.byIntent(+n.dataset.i); if (t) L.push({ ...t, el: n }); }); if (this.b.needsFoe(c) || (d.ty === 'atk' && d.all)) this.b.alive().forEach(e => L.push({ foe: e, el: $(`.foe[data-u="${e.uid}"] .body`) })); if (this.canSelf(c) && d.ty !== 'atk') L.push({ self: true, el: $('#me') }); if (!L.length) return; const i = this.aim ? L.findIndex(t => t.el === this.aim.el) : (dir > 0 ? -1 : 0); this.aimAt(L[(i + dir + L.length) % L.length]); }
+
+  draw(g, dt) {
+    this.t += dt; const VW = this.VW, VH = this.VH, t = this.t, P = new Pen(g), sh = this.g.opt.shake ? this.shake : 0; this.shake = Math.max(0, this.shake - dt * 26); this.dim = lerp(this.dim, this.dimT, 1 - Math.pow(.0001, dt)); this.flash = Math.abs(this.flash) < .01 ? 0 : this.flash * Math.pow(.0005, dt);
+    g.save(); g.translate(Math.round((Math.random() - .5) * sh), Math.round((Math.random() - .5) * sh)); g.drawImage(this.bg, 0, 0); this.weather(g, P, t);
+    const who = [this.h, ...this.f].sort((a, b) => (a.lead | 0) - (b.lead | 0)); let dimmed = false; const dimNow = () => { if (this.dim > .02) { g.globalAlpha = this.dim; g.fillStyle = C.ink; g.fillRect(-9, -9, VW + 18, VH + 18); g.globalAlpha = 1; } dimmed = true; };
+    for (const a of who) {
+      if (a.lead && !dimmed) dimNow(); if (a.a <= 0) continue; a.fl = Math.max(0, a.fl - dt); a.sh = Math.max(0, (a.sh || 0) - dt); const id = a === this.h ? this.g.run.hero : a.e.id, s = sprite(id), x = Math.round(a.x), y = this.gy + Math.round(a.oy);
+      shadow(g, x, this.gy + 1, s.w / 2.6); drawSprite(g, id, x, y, { left: a.face, frame: t * 5 + (a === this.h ? 0 : a.e.uid * 1.3), flash: a.fl > 0, alpha: a.a, sy: a.sq });
+      const bl = a === this.h ? this.b.p.block : a.e.block; if (bl > 0 || a.sh > 0) { g.globalAlpha = a.sh > 0 ? .75 : .32; const w = Math.round(s.w / 2) + 4, H = s.h + 2, d = a.face ? -1 : 1; for (let i = 0; i < H; i += 1) { const k = Math.round(Math.sin(i / H * Math.PI) * 4); P.r(x + d * (w - 3 + k), y - H + i, 2, 1, i % 4 ? C.bl : C.cy3); } g.globalAlpha = 1; }
+      if (a !== this.h && a.e.phase === 2 && Math.random() < .25) this.sparks.push({ x: x + (Math.random() - .5) * s.w * .7, y: y - Math.random() * s.h, vx: 0, vy: -26, t: .5, c: C.red3 });
+    }
+    if (!dimmed && this.dim > .02) dimNow();
+    if (this.arm && this.drag && this.mx != null) { const k = this.g.px, r = this.root.getBoundingClientRect(), n = this.cards.get(this.arm), q = n && n.getBoundingClientRect(); if (q) { const x0 = (q.left + q.width / 2 - r.left) / k, y0 = (q.top - r.top) / k, x1 = (this.mx - r.left) / k, y1 = (this.my - r.top) / k, cx = x0, cy = Math.min(y0, y1) - 24, col = this.aim ? C.yel : C.n6; for (let i = 0; i <= 14; i++) { const u = i / 14, X = (1 - u) ** 2 * x0 + 2 * (1 - u) * u * cx + u * u * x1, Y = (1 - u) ** 2 * y0 + 2 * (1 - u) * u * cy + u * u * y1, z = i === 14 ? 5 : 3; P.r(X - z / 2 - 1, Y - z / 2 - 1, z + 2, z + 2, C.ink).r(X - z / 2, Y - z / 2, z, z, (i + Math.floor(t * 12)) % 3 ? col : C.white); } } }
+    for (const s of this.sparks) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 160 * dt; P.r(s.x, s.y, s.t > .3 ? 2 : 1, s.t > .3 ? 2 : 1, s.c); } this.sparks = this.sparks.filter(s => s.t > 0);
+    const now = performance.now(); for (const d of this.dice) { if (!d.set) { const f = Math.floor((now - d.t0) / 50); if (f !== d.f) { d.f = f; d.rv = 1 + Math.floor(Math.random() * d.n); if (Math.random() < .3) SFX.play('tick'); } drawDie(g, d.n, d.rv, d.x + Math.sin(now / 40 + d.x) * 1.5, d.y - Math.abs(Math.sin(now / 90 + d.x)) * 7, { ...d, turn: f % 2 ? 1 : 0 }); } else drawDie(g, d.n, d.v, d.x, d.y, d); }
+    for (const b of this.big) { pxText(g, b.s, b.x, b.y, b.c, b.sc); if (b.m) pxText(g, (b.m > 0 ? '+' : '') + b.m, b.x + txtW(b.s, b.sc) / 2 + 4, b.y + (b.sc > 2 ? 9 : 4), C.n6, 1, 0); }
+    for (const p of this.pops) { p.t += dt; const u = p.t / p.m; g.globalAlpha = u > .75 ? (1 - u) * 4 : 1; pxText(g, p.s, clamp(p.x, txtW(p.s, p.sc) / 2 + 2, VW - txtW(p.s, p.sc) / 2 - 2), p.y - ease.out(Math.min(1, u * 1.6)) * 16, p.c, p.sc); g.globalAlpha = 1; } this.pops = this.pops.filter(p => p.t < p.m);
+    if (this.banner) { const u = (t - this.banner.t0) / this.banner.ms; if (u >= 1) this.banner = null; else { const s = String(this.banner.t).replace(/[^A-Za-z0-9 !+?-]/g, ' '), sc = txtW(s, 3) < VW - 20 ? 3 : txtW(s, 2) < VW - 12 ? 2 : 1, y = Math.round(this.por ? VH * .13 : VH * .2), a = u < .12 ? u / .12 : u > .85 ? (1 - u) / .15 : 1; g.globalAlpha = a * .8; P.r(0, y - 7 * sc / 2 - 5, VW, 7 * sc + 10, C.ink).r(0, y - 7 * sc / 2 - 5, VW, 1, this.banner.col).r(0, y + 7 * sc / 2 + 4, VW, 1, this.banner.col); g.globalAlpha = a; pxText(g, s, VW / 2, y - 7 * sc / 2, this.banner.col, sc); g.globalAlpha = 1; } }
+    if (this.flash) { g.globalAlpha = Math.min(.7, Math.abs(this.flash) * 3); g.fillStyle = this.flash > 0 ? C.white : C.red2; g.fillRect(-9, -9, VW + 18, VH + 18); g.globalAlpha = 1; }
+    g.restore();
+  }
+  weather(g, P, t) { const VW = this.VW, H = this.gy + 20; if (this.floor === 1) { g.globalAlpha = .3; for (let i = 0; i < 26; i++) { const x = (hash2(i, 3) * VW * 1.2 - t * 30 + VW * 9) % VW, y = (hash2(i, 5) * H + t * (170 + i * 4)) % H; P.r(x, y, 1, 5, '#a8e6ff'); } g.globalAlpha = 1; } else for (let i = 0; i < 16; i++) { const x = (hash2(i, 3) * VW + Math.sin(t + i) * 6 + VW) % VW, y = this.floor === 2 ? (hash2(i, 5) * H - t * (12 + i) + H * 99) % H : (hash2(i, 5) * H + t * (5 + i / 2)) % H; if (this.floor === 2 || Math.sin(t * 3 + i * 2) > 0) P.p(x, y, i % 3 ? C.org3 : C.yel); } }
+}

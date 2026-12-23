@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loaded City</title>
+<meta name="claude:search" content="A cyberpunk pixel art roguelike played in the browser. Walk and shoot through a top-down dungeon like Soul Knight, then fight in a deckbuilder battle like Slay the Spire where every card and enemy attack rolls clash dice and damage dice. Drag cards onto enemy intents to clash. Three heroes, three floors, bosses, shops and events.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1b1440">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%230a0912' d='M1 0h10v1h1v10h-1v1H1v-1H0V1h1z'/%3E%3Cpath fill='%23ff2fa0' d='M1 1h10v10H1z'/%3E%3Cpath fill='%23fff' d='M3 3h2v2H3zM7 3h2v2H7zM5 5h2v2H5zM3 7h2v2H3zM7 7h2v2H7z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+<div id="title" hidden></div>
+<div id="hud" hidden>
+  <div id="left"><div id="who"></div><div id="hrow"><span id="chits"></span><span id="stims"></span></div><div id="relics"></div></div>
+  <div id="floor"></div>
+  <div id="right"><button id="bdeck" class="hb" title="Your deck (C)"></button><button id="bmenu" class="hb" title="Pause (Esc)"><i></i><i></i><i></i></button><canvas id="mini" title="Map (M)"></canvas></div>
+</div>
+<button id="prompt" hidden></button>
+<div id="banner" hidden></div>
+<div id="stick" hidden><i></i></div>
+<div id="pads"><button id="tuse" aria-label="Use">Use</button><button id="tdash" aria-label="Dash">Dash</button><button id="tfire" aria-label="Shoot">Fire</button></div>
+<div id="battle" hidden></div>
+<div id="coach" hidden></div>
+<div id="modal" hidden></div>
+<div id="modal2" hidden></div>
+<div id="tip" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+<noscript>Loaded City needs JavaScript to run.</noscript>
+<script src="js/util.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/data.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/battleview.js"></script>
+<script src="js/events.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

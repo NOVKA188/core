@@ -1,0 +1,195 @@
+'use strict';
+/* All game content. Numbers here are tuned with tools/sim.js. */
+
+const STATUS = {
+  virus:   { n: 'Virus',      col: '#2fd66b', t: 'At the end of the round, lose this much HP (ignores Block), then it drops by 1.' },
+  burn:    { n: 'Burn',       col: '#ff7a2e', t: 'At the end of the round, lose this much HP (ignores Block), then it drops by 1.' },
+  breach:  { n: 'Breach',     col: '#ff6b7a', dur: 1, t: 'Takes 50% more attack damage. Lasts this many rounds.' },
+  jammed:  { n: 'Jammed',     col: '#7c82ad', dur: 1, t: '−2 to clash rolls. Lasts this many rounds.' },
+  wired:   { n: 'Wired',      col: '#1fc8e8', dur: 1, t: '+2 to clash rolls. Lasts this many rounds.' },
+  brownout:{ n: 'Brownout',   col: '#b57d12', dur: 1, t: '−3 to every damage roll. Lasts this many rounds.' },
+  corrupt: { n: 'Corrupt',    col: '#a24bff', t: 'That many of the next clash rolls use dice one size smaller (d8 becomes d6).' },
+  aim:     { n: 'Aim-Assist', col: '#9cf6ff', t: 'That many of the next clash rolls are rolled twice, keeping the higher.' },
+  edge:    { n: 'Edge',       col: '#ff2fa0', t: '+1 damage per point for every damage die rolled. Lasts all battle.' },
+  volt:    { n: 'Overvolt',   col: '#ffc928', t: '+1 to every damage roll per point. Lasts all battle.' },
+  tuned:   { n: 'Tuned',      col: '#4c8dff', t: '+1 to every clash roll per point. Lasts all battle.' },
+  spark:   { n: 'Spark',      col: '#ffb066', t: 'Each Spark adds 4 damage to Throw.' },
+  interest:{ n: 'Interest',   col: '#ffc928', t: 'Added to both the clash and the damage of Collect. Beat Collect in a clash to reset it.' },
+};
+const TAGS = {
+  pierce: { n: 'Pierce', t: 'Ignores Block. Clash it instead.' },
+  locked: { n: 'Locked', t: 'Cannot be clashed. Block it instead.' },
+  low:    { n: 'Inverted', t: 'The LOWEST clash total wins.' },
+  mirror: { n: 'Mirror', t: 'Its clash dice copy the card you play into it, +1. Weak cards work best.' },
+  hidden: { n: 'Hidden', t: 'Its clash dice are concealed this turn.' },
+  stack:  { n: 'All in', t: 'Losing to it does not trigger it. Instead your roll is subtracted from its clash, so gang up on it.' },
+};
+
+/* fx: [trigger, op, ...args]
+   triggers: on = unopposed play or clash win, win, lose, crit
+   ops: st(target,status,n) draw en sync hp dmg(target,dice) blk(dice) mult(status) inst(id,n) */
+const CARDS = {
+  jab:      { n: 'Street Jab', ty: 'atk', ra: 0, c: 1, cl: '2d4', p: '1d6+3', up: { cl: '2d4+1', p: '1d6+5' }, art: 'fist' },
+  duck:     { n: 'Kevlar Duck', ty: 'def', ra: 0, c: 1, cl: '2d4+1', p: '1d6+3', up: { cl: '2d4+2', p: '1d6+6' }, art: 'vest' },
+  pipe:     { n: 'Pipe Swing', ty: 'atk', ra: 0, c: 2, cl: '1d12+2', p: '2d8+2', fx: [['win', 'st', 'foe', 'breach', 2]], up: { cl: '1d12+4', p: '2d8+6' }, art: 'pipe' },
+  ping:     { n: 'Ping', ty: 'prog', ra: 0, c: 0, fx: [['on', 'st', 'foe', 'jammed', 1]], up: { fx: [['on', 'st', 'foe', 'jammed', 1], ['on', 'draw', 1]] }, art: 'ping' },
+
+  parry:    { n: 'Reflex Parry', ty: 'def', ra: 1, c: 0, cl: '1d6+2', p: '1d4+1', fx: [['win', 'draw', 1]], up: { cl: '1d6+4', p: '1d4+3' }, art: 'blade' },
+  riot:     { n: 'Riot Shield', ty: 'def', ra: 1, c: 2, cl: '2d6+2', p: '2d8+4', up: { cl: '2d6+3', p: '2d8+8' }, art: 'shield' },
+  baton:    { n: 'Arc Baton', ty: 'atk', ra: 1, c: 1, cl: '2d4+1', p: '1d8+2', fx: [['on', 'st', 'foe', 'brownout', 1]], up: { cl: '2d4+2', p: '1d8+4', fx: [['on', 'st', 'foe', 'brownout', 2]] }, art: 'bolt' },
+  charge:   { n: 'Breach Charge', ty: 'atk', ra: 1, c: 2, cl: '2d6+1', p: '2d6+3', fx: [['on', 'st', 'foe', 'breach', 2]], up: { p: '2d6+7' }, art: 'bomb' },
+  adrenal:  { n: 'Adrenal Shot', ty: 'prog', ra: 1, c: 0, fx: [['on', 'hp', -3], ['on', 'en', 1], ['on', 'draw', 1]], up: { fx: [['on', 'hp', -1], ['on', 'en', 1], ['on', 'draw', 1]] }, art: 'syringe' },
+  cutdeck:  { n: 'Cut the Deck', ty: 'def', ra: 1, c: 1, cl: '1d10+1', p: '1d8+2', fx: [['on', 'draw', 1]], up: { cl: '1d10+2', p: '1d8+5' }, art: 'cards' },
+  emp:      { n: 'EMP Pulse', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'all', 'jammed', 2], ['on', 'st', 'all', 'corrupt', 1]], ex: 1, up: { ex: 0 }, art: 'ring' },
+  decoy:    { n: 'Decoy Hologram', ty: 'def', ra: 2, c: 1, cl: '3d6', p: '1d4', ex: 1, up: { ex: 0, p: '1d4+2' }, art: 'ghost' },
+  syncstr:  { n: 'Sync Strike', ty: 'atk', ra: 2, c: 1, cl: '2d6', p: '1d8', fx: [['win', 'sync', 1]], up: { cl: '2d6+2', p: '1d8+2' }, art: 'sync' },
+  stim:     { n: 'Combat Stim', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'self', 'wired', 2]], up: { fx: [['on', 'st', 'self', 'wired', 3], ['on', 'draw', 1]] }, art: 'syringe' },
+  timeskip: { n: 'Time Skip', ty: 'prog', ra: 3, c: 0, fx: [['on', 'en', 2], ['on', 'draw', 2]], ex: 1, up: { fx: [['on', 'en', 2], ['on', 'draw', 3]] }, art: 'clock' },
+  double:   { n: 'Double or Nothing', ty: 'atk', ra: 3, c: 1, cl: '1d20', p: '2d10+2', fx: [['win', 'draw', 2], ['lose', 'hp', -5]], up: { cl: '1d20+2', p: '2d10+6' }, art: 'coin' },
+
+  rail:     { n: 'Railshot', ty: 'atk', ra: 1, c: 1, cl: '1d10+1', p: '1d12+2', up: { cl: '1d10+3', p: '1d12+4' }, art: 'gun' },
+  snap:     { n: 'Snap Shot', ty: 'atk', ra: 1, c: 0, cl: '1d8', p: '1d6', up: { cl: '1d8+2', p: '1d6+2' }, art: 'gun' },
+  loaded:   { n: 'Loaded Chamber', ty: 'prog', ra: 1, c: 1, fx: [['on', 'st', 'self', 'aim', 2]], up: { c: 0 }, art: 'bullet' },
+  gyro:     { n: 'Gyro Stance', ty: 'def', ra: 2, c: 1, cl: '1d12', p: '1d12+2', fx: [['win', 'st', 'self', 'aim', 1]], up: { cl: '1d12+2', p: '1d12+5' }, art: 'ring' },
+  magnum:   { n: 'Chrome Magnum', ty: 'atk', ra: 2, c: 2, cl: '1d20', p: '1d20+6', up: { cl: '1d20+3', p: '1d20+10' }, art: 'gun' },
+  deadeye:  { n: 'Deadeye OS', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'deadeye', 2]], pow: 1, up: { c: 1 }, art: 'eye' },
+  killshot: { n: 'Kill Shot', ty: 'atk', ra: 3, c: 3, cl: '1d20+4', p: '3d12+4', fx: [['crit', 'en', 3]], up: { p: '4d12+4' }, art: 'skull' },
+
+  needle:   { n: 'Needle Burst', ty: 'atk', ra: 1, c: 1, cl: '2d4+2', p: '3d4', up: { cl: '2d4+3', p: '4d4' }, art: 'needles' },
+  lash:     { n: 'Wire Lash', ty: 'atk', ra: 1, c: 1, cl: '2d4+2', p: '2d4', fx: [['win', 'st', 'self', 'edge', 1]], up: { p: '3d4' }, art: 'whip' },
+  shrapnel: { n: 'Shrapnel Coat', ty: 'def', ra: 1, c: 1, cl: '2d4+1', p: '2d4+1', fx: [['win', 'dmg', 'foe', '2d4']], up: { cl: '2d4+2', p: '2d4+4' }, art: 'vest' },
+  sharpen:  { n: 'Sharpen.exe', ty: 'prog', ra: 2, c: 1, fx: [['on', 'st', 'self', 'edge', 1]], pow: 1, up: { c: 0 }, art: 'blade' },
+  nanite:   { n: 'Nanite Wall', ty: 'def', ra: 2, c: 2, cl: '3d4+1', p: '4d4+2', fx: [['on', 'st', 'self', 'edge', 1]], up: { p: '4d4+5' }, art: 'shield' },
+  drones:   { n: 'Drone Swarm', ty: 'atk', ra: 2, c: 2, cl: '3d4+2', p: '5d4', all: 1, up: { cl: '3d4+4', p: '6d4' }, art: 'drone' },
+  storm:    { n: 'Flechette Storm', ty: 'atk', ra: 3, c: 3, cl: '4d4+2', p: '8d4', up: { p: '10d4' }, art: 'needles' },
+  hive:     { n: 'Hive Protocol', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'hive', 2]], pow: 1, up: { fx: [['on', 'inst', 'hive', 3]] }, art: 'drone' },
+
+  viral:    { n: 'Viral Jab', ty: 'atk', ra: 1, c: 1, cl: '2d4+1', p: '1d4+2', fx: [['on', 'st', 'foe', 'virus', 3]], up: { cl: '2d4+2', fx: [['on', 'st', 'foe', 'virus', 5]] }, art: 'syringe' },
+  drip:     { n: 'Malware Drip', ty: 'prog', ra: 1, c: 1, fx: [['on', 'st', 'foe', 'virus', 5]], up: { fx: [['on', 'st', 'foe', 'virus', 7]] }, art: 'drip' },
+  firewall: { n: 'Firewall', ty: 'def', ra: 1, c: 1, cl: '2d4+2', p: '1d6+4', fx: [['win', 'st', 'foe', 'virus', 3]], up: { cl: '2d4+4', p: '1d6+6', fx: [['win', 'st', 'foe', 'virus', 4]] }, art: 'flame' },
+  worm:     { n: 'Worm Broadcast', ty: 'prog', ra: 2, c: 2, fx: [['on', 'st', 'all', 'virus', 5]], up: { fx: [['on', 'st', 'all', 'virus', 7]] }, art: 'worm' },
+  rootkit:  { n: 'Rootkit', ty: 'prog', ra: 2, c: 1, fx: [['on', 'inst', 'rootkit', 2]], pow: 1, up: { fx: [['on', 'inst', 'rootkit', 3]] }, art: 'eye' },
+  detonate: { n: 'Detonate', ty: 'atk', ra: 2, c: 1, cl: '1d8+2', p: '1d4', per: 'virus', up: { cl: '1d8+4', p: '1d4+3' }, art: 'bomb' },
+  zeroday:  { n: 'Zero-Day', ty: 'prog', ra: 3, c: 1, fx: [['on', 'mult', 'virus']], ex: 1, up: { c: 0 }, art: 'skull' },
+
+  counter:  { n: 'Counterweight', ty: 'atk', ra: 2, c: 1, cl: '2d6', p: '1d4', per: 'block', up: { cl: '2d6+2', p: '1d4+3' }, art: 'fist' },
+  riposte:  { n: 'Riposte Plate', ty: 'def', ra: 1, c: 1, cl: '2d6', p: '1d6+2', fx: [['win', 'dmg', 'foe', '1d8+2']], up: { cl: '2d6+1', p: '1d6+4', fx: [['win', 'dmg', 'foe', '1d8+5']] }, art: 'shield' },
+  bunker:   { n: 'Bunker Mode', ty: 'prog', ra: 3, c: 2, fx: [['on', 'inst', 'bunker', 1]], pow: 1, up: { c: 1 }, art: 'wall' },
+  holdline: { n: 'Hold the Line', ty: 'def', ra: 3, c: 2, cl: '2d8+2', p: '3d8', fx: [['win', 'en', 1]], up: { cl: '2d8+4', p: '3d8+5' }, art: 'wall' },
+};
+const INST = {
+  deadeye: () => 'All battle: clashes rolled with a single die crit on their top 3 faces.',
+  hive: n => `Each turn: ${n}d4 damage to a random enemy (Edge applies).`,
+  rootkit: n => `Each clash you win applies Virus ${n}.`,
+  bunker: () => 'All battle: your Block no longer expires.',
+};
+function cardDef(card) { const b = CARDS[card.id]; return card.up ? { ...b, ...b.up, up: b.up } : b; }
+const cardName = card => CARDS[card.id].n + (card.up ? '+' : '');
+
+const kw = id => `<b class="k-${id}">${STATUS[id].n}</b>`;
+function fxLine(f) {
+  const [tr, op, a, b, c] = f, pre = { win: '<i>Win:</i> ', lose: '<i>Lose:</i> ', crit: '<i>Crit:</i> ', on: '' }[tr]; let t = '';
+  if (op === 'st') t = a === 'self' ? `gain ${kw(b)} ${c}` : a === 'all' ? `ALL enemies: ${kw(b)} ${c}` : `apply ${kw(b)} ${c}`;
+  else if (op === 'draw') t = `draw ${a}`; else if (op === 'en') t = `+${a} Energy`; else if (op === 'sync') t = `+${a} extra <b class="k-sync">SYNC</b>`;
+  else if (op === 'hp') t = a < 0 ? `lose ${-a} HP` : `heal ${a}`; else if (op === 'dmg') t = `deal ${b}`; else if (op === 'blk') t = `gain ${a} Block`;
+  else if (op === 'mult') t = `double the target's ${kw(a)}`; else if (op === 'inst') t = INST[a](b);
+  return pre + (pre ? t : t[0].toUpperCase() + t.slice(1));
+}
+function cardText(card) {
+  const d = cardDef(card), L = (d.fx || []).map(fxLine);
+  if (d.all) L.unshift('Hits ALL enemies'); if (d.per === 'virus') L.unshift(`+ damage equal to the target's ${kw('virus')}`); if (d.per === 'block') L.unshift('+ damage equal to your Block');
+  if (d.pow) L.push('<u>Install</u>'); if (d.ex) L.push('<u>Exhaust</u>');
+  return L.map(s => s.replace(/\.$/, '')).join('. ') + (L.length ? '.' : '');
+}
+
+/* ---------- Heroes ---------- */
+const HEROES = {
+  tavi: { n: 'Tavi Quill', role: 'Courier', hp: 72, relic: 'coil', deck: ['jab', 'jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'duck', 'needle', 'ping'], q: '“Late is just another word for shot.”', style: 'Steady small dice. Reliable clashes, fast hands.' },
+  brickell: { n: 'Brickell Ode', role: 'Dock loader', hp: 84, relic: 'ballast', deck: ['jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'riposte', 'riot', 'pipe', 'ping'], q: '“Go ahead. Lean on me.”', style: 'Defends into attacks and hits back when the block holds.' },
+  ansel: { n: 'Ansel Naught', role: 'Odds cheat', hp: 66, relic: 'shaved', deck: ['jab', 'jab', 'jab', 'duck', 'duck', 'duck', 'duck', 'snap', 'rail', 'ping'], q: '“It’s not luck if you’ve met the dice.”', style: 'One big die at a time, with a free reroll every turn.' },
+};
+
+/* ---------- Implants ---------- */
+const RELICS = {
+  coil:     { n: 'Quickdraw Coil', hero: 1, t: 'Your first clash each turn rolls +2.', ic: ['#ff7a2e', 'coil'] },
+  ballast:  { n: 'Ballast Arm', hero: 1, t: 'When a Defence card wins a clash, deal 6 damage to that enemy.', ic: ['#ffc928', 'arm'] },
+  shaved:   { n: 'Shaved Die', hero: 1, t: 'Once per turn, rerolling a clash costs no SYNC.', ic: ['#f2f6ff', 'die'] },
+  knuckles: { n: 'Weighted Knuckles', t: 'Your clash dice that land on 1 are rerolled once.', ic: ['#7c82ad', 'fist'] },
+  rail:     { n: 'Rail Stabiliser', t: 'When you clash with a single die, it counts as at least 4.', ic: ['#4c8dff', 'rail'] },
+  swarm:    { n: 'Swarm Chipset', t: 'Attacks with 3 or more damage dice roll one extra die.', ic: ['#ff2fa0', 'chip'] },
+  fang:     { n: 'Chrome Fang', t: 'Critical clashes roll damage three times instead of twice.', ic: ['#b4bcd8', 'fang'] },
+  tie:      { n: 'Tiebreaker Daemon', t: 'You win tied clashes.', ic: ['#a24bff', 'eye'] },
+  primer:   { n: 'Neural Primer', t: 'Start each battle with Aim-Assist 2.', ic: ['#9cf6ff', 'chip'] },
+  capacitor:{ n: 'Sync Capacitor', t: 'Start each battle with 2 SYNC.', ic: ['#1fc8e8', 'coil'] },
+  heatsink: { n: 'Overclock Heatsink', t: 'Overclock also draws 1 card.', ic: ['#ff6b7a', 'rail'] },
+  battery:  { n: 'Backup Battery', t: '+1 Energy on the first turn of each battle.', ic: ['#ffc928', 'cell'] },
+  cache:    { n: 'Cache Expander', t: 'Draw 2 extra cards on the first turn.', ic: ['#2fd66b', 'chip'] },
+  plating:  { n: 'Subdermal Plating', t: 'Start each battle with 8 Block.', ic: ['#4c8dff', 'plate'] },
+  skin:     { n: 'Reactive Skin', t: 'When you lose a clash, gain 5 Block before the hit lands.', ic: ['#f0b088', 'plate'] },
+  antenna:  { n: 'Jam Antenna', t: 'Enemies start each battle Jammed 1.', ic: ['#7c82ad', 'rail'] },
+  optics:   { n: 'Sniper Optics', t: 'Open Shot deals +4 instead of +2.', ic: ['#e0284f', 'eye'] },
+  toxic:    { n: 'Toxic Reservoir', t: 'Virus you apply is increased by 1.', ic: ['#2fd66b', 'drop'] },
+  kidney:   { n: 'Black-Market Kidney', t: 'Heal 4 after every battle.', ic: ['#e0284f', 'drop'] },
+  skimmer:  { n: 'Credit Skimmer', t: 'Earn 25% more chits.', ic: ['#ffc928', 'die'] },
+  aux:      { n: 'Auxiliary Core', boss: 1, t: '+1 Energy every turn. Enemies roll +1 on clashes.', ic: ['#ffc928', 'cell'] },
+  lens:     { n: 'Loaded Lens', boss: 1, t: 'You draw 1 extra card every turn.', ic: ['#1fc8e8', 'eye'] },
+  marrow:   { n: 'Titanium Marrow', boss: 1, t: '+20 max HP. All your Block rolls +1.', ic: ['#f2f6ff', 'plate'] },
+};
+/* ---------- Stims (single-use) ---------- */
+const STIMS = {
+  patch: { n: 'Patch Kit', t: 'Heal 14 HP.', col: '#e0284f', fx: [['on', 'hp', 14]], field: 1 },
+  volt:  { n: 'Volt Can', t: '+2 Energy.', col: '#ffc928', fx: [['on', 'en', 2]] },
+  sync:  { n: 'Sync Shot', t: '+3 SYNC.', col: '#1fc8e8', fx: [['on', 'sync', 3]] },
+  bomb:  { n: 'Logic Bomb', t: '3d6 damage to ALL enemies.', col: '#ff7a2e', fx: [['on', 'dmg', 'all', '3d6']] },
+  dice:  { n: 'Loaded Dice', t: 'Aim-Assist 3.', col: '#f2f6ff', fx: [['on', 'st', 'self', 'aim', 3]] },
+  foam:  { n: 'Riot Foam', t: 'Gain 14 Block.', col: '#4c8dff', fx: [['on', 'blk', '14']] },
+};
+
+/* ---------- Enemies ----------
+   mv: name, k(ind) atk/up/def, c(lash), d(amage), fx, tags
+   enemy fx triggers: on = the action lands, winc = only when it beats your card
+   ai(e, b) returns the list of move ids for this turn; e.t counts turns from 0 */
+const ENEMIES = {
+  skitter: { n: 'Scrap Skitter', hp: [12, 15], mv: { nip: { n: 'Nip', c: '1d6+1', d: '1d4+2' }, swarm: { n: 'Swarm', c: '1d4+2', d: '1d4+2', bonus: 'pack' } }, ai: e => [(e.t + e.slot) % 2 ? 'swarm' : 'nip'] , tip: 'Swarm hits harder for each other Skitter alive.' },
+  bruiser: { n: 'Toll Bruiser', hp: [28, 32], mv: { hay: { n: 'Haymaker', c: '1d10+1', d: '2d4+5' }, brace: { n: 'Brace', k: 'def', c: '2d4+1', fx: [['on', 'blk', 7]] } }, ai: e => [e.t % 3 === 0 ? 'brace' : 'hay'], tip: 'One big die: sometimes huge, sometimes a whiff.' },
+  fusekid: { n: 'Fuse Kid', hp: [16, 20], mv: { light: { n: 'Light Fuse', k: 'up', c: '1d4+2', fx: [['on', 'st', 'me', 'spark', 1]] }, toss: { n: 'Throw', c: '1d6+2', d: '1d6+3', bonus: 'spark' } }, ai: e => [e.t % 3 === 2 ? 'toss' : 'light'], tip: 'Interrupt the fuse or the Throw gets nasty.' },
+  leech: { n: 'Neon Leech', hp: [20, 24], mv: { siphon: { n: 'Siphon', c: '2d4+1', d: '1d6+3', fx: [['winc', 'heal', 5], ['winc', 'st', 'you', 'jammed', 1]] }, flick: { n: 'Flicker', c: '1d6+2', d: '1d4+4' } }, ai: (e, b) => [(e.t % 3 === 2 || b.rng.chance(0.35)) ? 'flick' : 'siphon'], tip: 'Feeds only when it beats your card. Not every fight is worth taking.' },
+
+  hound: { n: 'Slag Hound', hp: [30, 35], mv: { snap: { n: 'Snap', c: '1d8+2', d: '1d6+3' }, bite: { n: 'Burning Bite', c: '2d6+1', d: '1d6+4', fx: [['on', 'st', 'you', 'burn', 3]] } }, ai: e => e.t % 2 ? ['bite'] : ['snap', 'snap'], tip: 'Attacks twice in one turn.' },
+  turret: { n: 'Rivet Turret', hp: [34, 38], mv: { reload: { n: 'Reload', k: 'up', c: '1d6+3', fx: [['on', 'flag', 'loadedgun']] }, shot: { n: 'Locked Shot', d: '2d6+6', tags: ['locked'] }, jamd: { n: 'Dry Fire', c: '1d6+2', d: '1d4+3' } }, ai: e => { if (e.t % 2 === 0) return ['reload']; const ok = e.flag === 'loadedgun'; e.flag = null; return [ok ? 'shot' : 'jamd']; }, tip: 'Beat Reload in a clash and the big shot never comes.' },
+  crane: { n: 'Crane Warden', hp: [52, 58], mv: { press: { n: 'Press', c: '2d4+4', d: '2d6+2', tags: ['pierce'] }, swing: { n: 'Swing', c: '1d12+1', d: '2d6+5' } }, ai: e => [e.t % 3 ? 'swing' : 'press'], tip: 'Press ignores Block.' },
+  nurse: { n: 'Patch Nurse', hp: [26, 30], mv: { over: { n: 'Overtighten', k: 'up', c: '1d8+1', fx: [['on', 'st', 'allies', 'tuned', 1]] }, weld: { n: 'Weld', k: 'up', c: '1d6+2', fx: [['on', 'healally', 10]] }, suture: { n: 'Suture Gun', c: '1d8+3', d: '1d8+3' } }, ai: (e, b) => { const al = b.foes.filter(f => f.hp > 0 && f !== e); if (!al.length) return ['suture']; if (al.some(f => f.hp < f.max / 2)) return ['weld']; return [e.t % 2 ? 'suture' : 'over']; }, tip: 'Heals and tunes its friends. Harmless intents still matter.' },
+
+  valet: { n: 'Chip Valet', hp: [45, 50], mv: { palm: { n: 'Palm', c: '2d8+1', d: '1d8+4', fx: [['winc', 'eat']] }, tipm: { n: 'Tip Jar', c: '1d8+4', d: '2d6+3' } }, ai: e => [e.t % 2 ? 'tipm' : 'palm'], tip: 'If Palm beats your card, the card is Exhausted. Do not risk your best one.' },
+  auditor: { n: 'Mirror Auditor', hp: [50, 55], mv: { match: { n: 'Match Stakes', c: '0', d: '2d6+5', tags: ['mirror'] }, ink: { n: 'Red Ink', c: '2d6+3', d: '2d6+2', fx: [['on', 'st', 'you', 'breach', 2]] } }, ai: e => [e.t % 3 === 2 ? 'ink' : 'match'], tip: 'Copies your own dice back at you.' },
+  choir: { n: 'Cinder Choir', hp: [60, 66], mv: { lo: { n: 'Low Note', c: '1d6+2', d: '1d6+1' }, mid: { n: 'Mid Note', c: '2d6+1', d: '1d8+2' }, hi: { n: 'High Note', c: '3d6+1', d: '2d6+3' } }, ai: () => ['lo', 'mid', 'hi'], tip: 'Three intents, three energy. Choose which ones hurt.' },
+  golem: { n: 'Debt Golem', hp: [75, 82], mv: { collect: { n: 'Collect', c: '2d4+4', d: '2d6+3', bonus: 'interest', fx: [['on', 'st', 'me', 'interest', 2]] } }, ai: () => ['collect'], tip: 'Grows every turn it is left alone. Win a clash to reset its Interest.' },
+
+  marla: { n: 'Long-Barrel Marla', elite: 1, hp: [62, 68], mv: { stare: { n: 'Stare Down', k: 'up', c: '2d4+2', fx: [['on', 'st', 'you', 'jammed', 2]] }, buck: { n: 'Buckshot', c: '1d6+2', d: '1d6+2' }, both: { n: 'Both Barrels', c: '1d12+2', d: '3d4+5' } }, ai: e => [['stare', 'buck'], ['buck', 'buck'], ['both']][e.t % 3], tip: 'Holds a grudge: each clash she loses gives her +1 on every later clash.', grudge: 1 },
+  switchman: { n: 'Switchman-9', elite: 1, hp: [104, 112], mv: { green: { n: 'Green Rail', c: '2d6+2', d: '2d6+3' }, red: { n: 'Red Rail', c: '2d6', d: '2d6+3', tags: ['low'] }, whistle: { n: 'Whistle', c: '1d8+3', d: '1d8+2', fx: [['on', 'st', 'you', 'jammed', 1]] } }, ai: e => e.t % 2 ? ['red', 'whistle'] : ['green', 'whistle'], tip: 'On Red Rail the lowest clash wins. Being Jammed is suddenly useful.' },
+  under: { n: 'The Understudy', elite: 1, hp: [130, 140], mv: { blank: { n: 'Blank Stare', c: '2d8', d: '2d6' } }, ai: () => ['copy'], tip: 'Replays the last two cards you played last turn, +2. End your turn on weak cards.' },
+
+  ampere: { n: 'Auntie Ampere', boss: 1, hp: [112, 112], mv: { draw: { n: 'Draw Current', k: 'up', c: '1d6+3', fx: [['on', 'st', 'me', 'volt', 2]] }, lash: { n: 'Cable Lash', c: '1d8+1', d: '1d6+2' }, over: { n: 'Overload', c: '2d6+1', d: '3d4+1', fx: [['on', 'st', 'you', 'burn', 2]] }, veil: { n: 'Veiled Lash', c: '1d8+1', d: '1d6+2', tags: ['hidden'] }, veilo: { n: 'Veiled Overload', c: '2d6+1', d: '3d4+1', tags: ['hidden'], fx: [['on', 'st', 'you', 'burn', 2]] } }, ai: e => e.phase === 2 ? (e.t % 2 ? ['veil', 'veilo'] : ['lash', 'over']) : [['draw', 'lash'], ['lash', 'lash'], ['over']][e.t % 3], p2: 'The parasol snaps shut. Some of her dice go dark.', tip: 'Keep Draw Current from landing: Overvolt lasts all battle.' },
+  kiln: { n: 'Foreman Kiln', boss: 1, hp: [172, 172], mv: { rain: { n: 'Rivet Rain', c: '1d8', d: '1d6' }, stamp: { n: 'Stamp Press', c: '1d20', d: '3d6', tags: ['pierce'] }, inspect: { n: 'Inspection', c: '2d6+1', d: '1d8', fx: [['on', 'st', 'you', 'breach', 2]] }, slag: { n: 'Slag Pour', c: '2d8', d: '2d6', fx: [['on', 'st', 'you', 'burn', 3]] } }, ai: e => { const a = [['rain', 'rain', 'rain'], ['stamp'], ['inspect', 'rain']][e.t % 3]; return e.phase === 2 ? [...a.slice(0, 2), 'slag'] : a; }, quota: 1, p2: 'The furnace door opens. He is Breached for good, and the slag is coming.', tip: 'Quota: win a clash every turn, or he gains Tuned 1.' },
+  house: { n: 'The House', boss: 1, hp: [225, 225], mv: { deal: { n: 'Deal', c: '2d6+3', d: '2d6+1' }, raise: { n: 'Raise', c: '2d8+2', d: '2d8+3' }, natural: { n: 'Natural', c: '11', d: '3d6+1' }, allin: { n: 'All In', c: '1d20+6', d: '6d6', tags: ['stack'] } }, ai: e => e.phase === 2 ? (e.t % 3 === 2 ? ['allin'] : ['natural', 'deal']) : (e.t % 2 ? ['raise'] : ['deal', 'deal']), table: 1, p2: 'The wheel cracks. No more rules. Only the House.', tip: 'Read the Table Rule before you play.' },
+};
+const TABLE = {
+  open: { n: 'Open Table', t: 'No special rule.' },
+  low: { n: 'Low Table', t: 'The LOWEST clash total wins.' },
+  dbl: { n: 'Double Down', t: 'All damage is doubled, both ways.' },
+};
+const GROUPS = {
+  1: { easy: [['skitter', 'skitter'], ['fusekid', 'skitter'], ['leech']], norm: [['skitter', 'skitter', 'skitter'], ['bruiser', 'skitter'], ['fusekid', 'fusekid'], ['leech', 'skitter'], ['leech', 'fusekid'], ['bruiser', 'fusekid']], elite: ['marla'], boss: ['ampere'] },
+  2: { easy: [['hound', 'fusekid'], ['turret', 'leech'], ['crane']], norm: [['hound', 'nurse'], ['turret', 'hound'], ['crane', 'nurse'], ['turret', 'nurse'], ['hound', 'hound'], ['crane', 'leech']], elite: ['switchman'], boss: ['kiln'] },
+  3: { easy: [['valet', 'nurse'], ['golem'], ['choir']], norm: [['valet', 'auditor'], ['choir', 'valet'], ['golem', 'nurse'], ['auditor', 'auditor'], ['choir', 'nurse'], ['golem', 'valet']], elite: ['under'], boss: ['house'] },
+};
+const FLOORS = {
+  1: { n: 'Gutter Market', sub: 'Wet, crowded, friendly-dangerous' },
+  2: { n: 'The Kilnworks', sub: 'Hot, loud, and always behind quota' },
+  3: { n: 'The Count Room', sub: 'Clean, silent, hostile' },
+};
+const STAKES = {
+  low:  { n: 'Low stakes', t: 'Enemies have 20% less HP and roll −1 on clashes. Good for learning.', hp: 0.8, cl: -1 },
+  std:  { n: 'Table stakes', t: 'The intended challenge.', hp: 1, cl: 0 },
+  high: { n: 'High stakes', t: 'Enemies have 15% more HP and roll +1 on clashes.', hp: 1.15, cl: 1 },
+};

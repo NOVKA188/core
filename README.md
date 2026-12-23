@@ -1,0 +1,62 @@
+# Loaded City
+
+A cyberpunk pixel art roguelike for the browser. You walk and shoot through a top-down city, and every fight turns into a card battle where both sides roll dice.
+
+**Play:** https://novka188.github.io/core/ (once GitHub Pages is on, see below)
+
+## The rules in one minute
+
+- Every enemy shows its next move above its head: blue dice for the **clash**, orange dice for the **damage**, plus any effects.
+- Drop an Attack or Defence card on that move to clash. Both sides roll clash dice and the higher total wins.
+- The winner's card or attack goes through and the loser's is cancelled. A winning attack then rolls its damage dice.
+- Drop an Attack on the enemy itself for an **Open Shot**: it always hits for +2 damage, but the enemy still attacks you.
+- Winning clashes earns **SYNC**. Spend 2 to reroll a clash you lost or tied, or 3 to Overclock for extra Energy.
+- If every clash die lands on its top face, you **crit** and roll damage twice.
+
+There are three heroes, three floors, three bosses, 42 cards, implants, stims, a shop, terminals and strangers with d20 checks. Runs save on their own.
+
+## Controls
+
+| | Keyboard and mouse | Touch |
+|---|---|---|
+| Move | WASD or arrows | Drag anywhere |
+| Shoot | Mouse, or J to auto-aim | Fire |
+| Dash | Space or Shift | Dash |
+| Use | E | Use |
+| Map, deck, pause | M, C, Esc | Buttons at the top |
+| Battle | Drag cards, or 1–9, arrows, Enter. E ends the turn, Q overclocks | Drag cards, or tap a card and then a target |
+
+## Put it on GitHub Pages
+
+There is no build step. In the repository, open **Settings → Pages**, choose **Deploy from a branch**, pick the branch that holds these files and the **/ (root)** folder, then save.
+
+You can also open `index.html` straight from disk.
+
+## Changing things
+
+| File | What is in it |
+|---|---|
+| `js/data.js` | Cards, enemies, implants, stims, bosses' table rules, difficulty |
+| `js/battle.js` | Clash rules, with no drawing code |
+| `js/battleview.js` | The battle screen and dice animation |
+| `js/world.js` | Floors, rooms, enemies on the map |
+| `js/events.js` | Strangers and terminals |
+| `js/sprites.js`, `js/art.js` | Pixel art, drawn in code |
+| `js/audio.js` | Sound effects and music, made in code |
+| `js/ui.js`, `js/main.js`, `css/style.css` | Menus, input, saving, styling |
+
+After changing cards or enemies:
+
+```bash
+node tools/test.js
+```
+
+```bash
+bash tools/sim-all.sh 120
+```
+
+The first checks the data and that the odds shown match real rolls. The second plays full runs with a bot and prints win rates.
+
+## Fonts
+
+Jersey 10, Jersey 15 and Pixelify Sans, under the SIL Open Font License. The licence texts are in `assets/fonts/`.

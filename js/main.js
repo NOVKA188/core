@@ -1,0 +1,127 @@
+'use strict';
+/* The game itself: screens, input, runs, saving. */
+const SAVE = 'loaded-city-save', OPT = 'loaded-city-options';
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+class Game {
+  constructor() {
+    this.cv = $('#view'); this.c = this.cv.getContext('2d'); this.opt = { sfx: true, music: true, fast: false, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, tut: {}, ...(store.get(OPT) || {}) }; this.applyOpt();
+    this.touch = matchMedia('(pointer: coarse)').matches; this.scene = 'title'; this.t = 0; this.keys = {}; this.mouse = null; this.stick = { x: 0, y: 0 }; this.trans = null; this.run = null; this.world = null; this.battle = null; this.rng = new RNG(Date.now());
+    this.ui = new UI(this); this.bv = new BattleView(this, $('#battle')); this.bind(); this.resize(); addEventListener('resize', () => this.resize()); this.toTitle(); this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
+  }
+  applyOpt() { SFX.on = this.opt.sfx; SFX.setMusic(this.opt.music); }
+  saveOpt() { store.set(OPT, this.opt); this.applyOpt(); }
+  audio() { SFX.init(); }
+  resize() {
+    const W = innerWidth || 800, H = innerHeight || 500, dpr = Math.min(4, window.devicePixelRatio || 1), dw = W * dpr, dh = H * dpr, por = H > W * 1.05, bat = this.scene === 'battle';
+    this.por = por; const s = bat ? Math.max(1, Math.floor(Math.min(dw / (por ? 190 : 236), dh / (por ? 330 : 140)))) : this.scene === 'title' ? Math.max(1, Math.floor(Math.min(dw / 200, dh / 190))) : Math.max(1, Math.floor(Math.min(dw / 220, dh / 190)));
+    this.vw = Math.ceil(dw / s); this.vh = Math.ceil(dh / s); this.px = s / dpr; this.cv.width = this.vw; this.cv.height = this.vh; this.cv.style.width = this.vw * this.px + 'px'; this.cv.style.height = this.vh * this.px + 'px'; this.c.imageSmoothingEnabled = false;
+    this.u = por ? Math.min(W / 440, H / 800) : Math.min(W / 960, H / 540); this.u = clamp(this.u, .55, 2.6); const R = document.documentElement.style; R.setProperty('--u', this.u + 'px'); this.top = (por ? 92 : 46) * this.u; R.setProperty('--top', this.top + 'px'); document.body.classList.toggle('por', por); document.body.classList.toggle('touch', this.touch); this.sky = null;
+    if (bat && this.bv.live) this.bv.layout();
+  }
+  setScene(s) { $('#banner').hidden = true; this.scene = s; document.body.dataset.scene = s; this.resize(); }
+
+  /* ----- input ----- */
+  bind() {
+    addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.audio();
+      if (this.ui.busy) { if (k === 'Escape' && !this.ui.m2.hidden && $('#res', this.ui.m2)) this.ui.close(2); return; }
+      if (this.scene === 'battle') { if (this.bv.key(k)) e.preventDefault(); else if (k === 'Escape') this.ui.settings(true); else if (k === 'c') this.ui.deck(this.run.deck); return; }
+      if (this.scene === 'world') { if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); if (!e.repeat) { if (k === 'e' || k === 'Enter') this.use(); if (k === 'm' || k === 'Tab') this.ui.map(); if (k === 'c') this.ui.deck(this.run.deck); if (k === 'Escape' || k === 'p') this.ui.settings(true); if (k === 'j') { this.mouse = null; this.fireQ = true; } if (k === ' ' || k === 'Shift') this.dashQ = true; } this.keys[k] = true; }
+    });
+    addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys[k] = false; }); addEventListener('blur', () => { this.keys = {}; this.fire = false; });
+    addEventListener('pointerdown', e => { this.audio(); if (e.pointerType === 'touch' && !this.touch) { this.touch = true; document.body.classList.add('touch'); } else if (e.pointerType === 'mouse' && this.touch && !matchMedia('(pointer: coarse)').matches) { this.touch = false; document.body.classList.remove('touch'); } }, true);
+    this.cv.onpointermove = e => { if (e.pointerType === 'mouse') this.mouse = { x: e.clientX, y: e.clientY }; }; this.cv.onpointerdown = e => { if (e.pointerType === 'mouse') { this.mouse = { x: e.clientX, y: e.clientY }; if (e.button === 0) this.fire = this.fireQ = true; if (e.button === 2) this.dashQ = true; } else this.stickStart(e); }; addEventListener('pointerup', e => { if (e.pointerType === 'mouse') this.fire = false; }); this.cv.oncontextmenu = e => e.preventDefault();
+    const hold = (id, d, u) => { const n = $(id); n.onpointerdown = e => { e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add('on'); d(); }; n.onpointerup = n.onpointercancel = () => { n.classList.remove('on'); if (u) u(); }; }; hold('#tfire', () => this.fire = this.fireQ = true, () => this.fire = false); hold('#tdash', () => this.dashQ = true); hold('#tuse', () => this.use());
+    $('#bmenu').onclick = () => this.ui.settings(true); $('#bdeck').onclick = () => this.ui.deck(this.run.deck); $('#mini').onclick = () => { if (this.scene === 'world') this.ui.map(); }; $('#prompt').onclick = () => this.use();
+  }
+  stickStart(e) { const id = e.pointerId, x0 = e.clientX, y0 = e.clientY, s = $('#stick'), R = 52; if (this.scene !== 'world') return; s.hidden = false; s.style.left = x0 + 'px'; s.style.top = y0 + 'px'; const k = $('i', s); const mv = q => { if (q.pointerId !== id) return; let x = q.clientX - x0, y = q.clientY - y0; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; } k.style.transform = `translate(${x}px,${y}px)`; this.stick = { x: x / R, y: y / R }; }, up = q => { if (q.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); this.stick = { x: 0, y: 0 }; s.hidden = true; k.style.transform = ''; }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); }
+  input() { const k = this.keys, w = this.world, i = { x: (k.d || k.ArrowRight ? 1 : 0) - (k.a || k.ArrowLeft ? 1 : 0) + this.stick.x, y: (k.s || k.ArrowDown ? 1 : 0) - (k.w || k.ArrowUp ? 1 : 0) + this.stick.y, fire: this.fire || this.fireQ || k.j, dash: this.dashQ, aim: null }; this.dashQ = false; if (w.p.cd <= 0) this.fireQ = false; if (this.mouse && !this.touch) i.aim = { x: this.mouse.x / this.px + (w.ox || 0), y: this.mouse.y / this.px + (w.oy || 0) }; return i; }
+
+  /* ----- main loop ----- */
+  loop(now) {
+    const dt = clamp((now - this.last) / 1000, 0, .05); this.last = now; this.t += dt; const g = this.c; g.imageSmoothingEnabled = false;
+    try {
+      if (this.scene === 'title') this.drawTitle(g, dt); else if (this.scene === 'world' && this.world) { if (!this.ui.busy && !this.trans && !this.world.busy) this.world.update(dt, this.input()); this.world.draw(g, this.vw, this.vh, this.touch); this.prompt(); this.mt = (this.mt || 0) - dt; if (this.mt <= 0) { this.mt = .25; this.world.minimap($('#mini')); } } else if (this.scene === 'battle' && this.bv.live) this.bv.draw(g, dt);
+      if (this.trans) this.drawTrans(g, now);
+    } catch (e) { console.error(e); }
+    requestAnimationFrame(t => this.loop(t));
+  }
+  prompt() { const n = this.world.near, p = $('#prompt'), on = n && !this.ui.busy; p.hidden = !on; $('#tuse').classList.toggle('ready', !!on); if (on) { p.innerHTML = this.touch ? n.label : `<b>E</b> ${n.label}`; p.style.left = (n.x - this.world.ox) * this.px + 'px'; p.style.top = (n.y - sprite(n.k).h - 12 - this.world.oy) * this.px + 'px'; } }
+  drawTitle(g) {
+    const W = this.vw, H = this.vh, t = this.t; if (!this.sky || this.sky.W !== W || this.sky.H !== H) this.sky = { W, H, L: [0, 1, 2, 3].map(i => paintSkyline(W + (i < 3 ? 30 : 0), H, i)) }; const L = this.sky.L, por = this.por; g.drawImage(L[0], 0, 0);
+    const hx = Math.round(W * (por ? .5 : .7)), hy = Math.round(H * (por ? .5 : .52)), sc = 2, s = sprite('house'); g.globalAlpha = 1; g.drawImage(s.idle[Math.floor(t * 2.4) % 4].r, hx - s.w * sc / 2, hy - s.h * sc / 2 + Math.round(Math.sin(t * .8) * 2), s.w * sc, s.h * sc); g.drawImage(L[1], -8 + Math.round(Math.sin(t * .1) * 6), Math.round(H * .08)); g.drawImage(L[2], -14 + Math.round(Math.sin(t * .1) * 12), Math.round(H * .06)); g.drawImage(L[3], 0, 0);
+    const y = Math.round(H * .86) + 1, P = new Pen(g); if (!por) HERO_IDS.forEach((id, i) => { const x = Math.round(W * (por ? .5 : .7)) + (i - 1) * 34; shadow(g, x, y, 8); drawSprite(g, id, x, y, { frame: t * 5 + i, left: i === 2 }); }); g.globalAlpha = .35; for (let i = 0; i < 60; i++) { const x = (hash2(i, 3) * W * 1.2 - t * 36 + W * 9) % W, yy = (hash2(i, 5) * H + t * (190 + i * 2)) % H; P.r(x, yy, 1, 5, '#ffd3e6'); } g.globalAlpha = 1;
+  }
+  /* band-shear wipe into and out of battle */
+  wipe(mid, col = C.ink) { return new Promise(res => { this.trans = { t0: performance.now(), snap: (() => { const c = newCanvas(this.vw, this.vh); c.getContext('2d').drawImage(this.cv, 0, 0); return c; })(), mid, done: res, col, half: false }; }); }
+  drawTrans(g, now) {
+    const T0 = this.trans, t = (now - T0.t0) / (this.opt.fast ? 260 : 420), W = this.vw, H = this.vh, n = 12;
+    if (t < 1) { g.fillStyle = T0.col; g.fillRect(0, 0, W, H); for (let i = 0; i < n; i++) { const y = Math.round(i * H / n), h = Math.ceil(H / n), d = Math.round((i % 2 ? 1 : -1) * ease.in(clamp(t * 1.25 - i * .02, 0, 1)) * W * 1.05); g.drawImage(T0.snap, 0, y, W, h, d, y, W, h); if (t > .1) { g.fillStyle = i % 2 ? C.mg : C.cy; g.fillRect(d + (i % 2 ? -3 : W), y, 3, h); } } }
+    else if (!T0.half) { T0.half = true; Promise.resolve(T0.mid && T0.mid()).then(() => { T0.t1 = performance.now(); }); g.fillStyle = T0.col; g.fillRect(0, 0, this.vw, this.vh); }
+    else { const q = T0.t1 ? (now - T0.t1) / 260 : 0; g.fillStyle = T0.col; for (let i = 0; i < n; i++) { const y = Math.round(i * H / n), w = Math.round(W * (1 - ease.out(clamp(q, 0, 1)))); g.fillRect(i % 2 ? 0 : W - w, y, w, Math.ceil(H / n)); } if (q >= 1) { this.trans = null; T0.done(); } }
+  }
+
+  /* ----- runs ----- */
+  toTitle() { if (this.bv.live) this.bv.close(); this.battle = null; this.run = null; this.world = null; this.setScene('title'); this.ui.coach(null); this.ui.hud(); this.ui.title(); SFX.setMode('explore'); }
+  newRun(hero, stakes, seed) { const H = HEROES[hero]; this.run = { v: 1, seed: seed || Math.floor(Math.random() * 1e9) + 1, hero, stakes, hp: H.hp, max: H.hp, deck: H.deck.map(id => ({ id })), relics: [H.relic], stims: ['patch'], chits: 40, floor: 1, rooms: {}, at: 0, remCost: 55, ev: [], stats: { fights: 0, clash: 0, win: 0, dealt: 0 } }; this.rng = new RNG(this.run.seed ^ 0x5bd1e995); this.enterFloor(); }
+  peek() { const s = store.get(SAVE); return s && s.v === 1 && HEROES[s.hero] && FLOORS[s.floor] && Array.isArray(s.deck) && s.deck.every(c => CARDS[c.id]) ? s : null; }
+  load() { const s = this.peek(); if (!s) return; this.run = s; this.rng = new RNG(1); this.rng.s = s.rs || s.seed; this.enterFloor(true); }
+  saveRng() { if (this.run) this.run.rs = this.rng.s; }
+  save() { const r = this.run, w = this.world; if (!r || !w) return; this.saveRng(); for (const q of w.rooms) if (q.seen || Object.keys(q.used).length) r.rooms[q.i] = { seen: q.seen, clear: q.clear, used: q.used }; if (w.room && w.room.clear) r.at = w.room.i; store.set(SAVE, r); }
+  clearSave() { store.del(SAVE); }
+  enterFloor(loaded) { $('#title').hidden = true; if (!loaded) { this.run.rooms = {}; this.run.at = 0; if (this.run.curse !== this.run.floor) this.run.curse = 0; } this.world = new World(this); this.setScene('world'); this.ui.hud(); this.save(); SFX.setMode('explore'); this.banner(`Floor ${this.run.floor}: ${FLOORS[this.run.floor].n}`, FLOORS[this.run.floor].sub); if (!this.opt.tut.move) { this.opt.tut.move = 1; this.saveOpt(); this.ui.coach(this.touch ? 'Drag anywhere to walk. Find the glowing gates: every fight room holds a clash.' : '<b>WASD</b> to walk, <b>mouse</b> to shoot, <b>Space</b> to dash. Every fight room holds a clash.'); } }
+  banner(a, b) { const n = $('#banner'); n.innerHTML = `<b>${a}</b><span>${b || ''}</span>`; n.hidden = false; n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; clearTimeout(this.bt); this.bt = setTimeout(() => n.hidden = true, 2600); }
+  toast(t, c) { this.ui.toast(t, c); }
+  roomSeen(r) { if (r.type === 'shop') this.banner('Mags Halfprice', 'Buy, sell, haggle'); if (r.type === 'rest') this.banner('Med station', 'Heal up or tune a card'); if (r.type === 'secret') this.banner('Hidden room', 'Nobody has dusted here in years'); if (r.clear) this.save(); }
+  roomLocked(r) { if (r.type === 'elite' || r.type === 'boss') this.banner(ENEMIES[r.group[0]].n, r.type === 'boss' ? 'Boss' : 'Elite'); }
+  crateLoot(e) { const v = this.rng.next(); if (v < .34) { const n = this.rng.int(2, 5); this.chits(n, true); this.world.text(e.x, e.y - 14, '+' + n, C.yel); } else if (v < .44) { this.heal(3); this.world.text(e.x, e.y - 14, '+3', C.grn); } else if (v < .47 && this.run.stims.length < 3) this.addStim(); }
+  chits(n, quiet) { if (this.run.relics.includes('skimmer')) n = Math.round(n * 1.25); this.run.chits += n; SFX.play('coin'); if (!quiet) this.toast(`+${n} chits`, C.yel); this.ui.hud(); return n; }
+  heal(n) { const r = this.run, d = Math.min(n, r.max - r.hp); r.hp += d; if (d > 0) { SFX.play('heal'); this.ui.hud(); } return d; }
+  fieldHurt(n) { const r = this.run; r.hp = Math.max(1, r.hp - n); SFX.play('hit'); this.toast(`−${n} HP`, C.red3); this.ui.hud(); if (this.world) this.world.shakeT = .2; }
+  relicPool(boss) { return this.rng.shuffle(Object.keys(RELICS).filter(k => !RELICS[k].hero && !!RELICS[k].boss === !!boss && !this.run.relics.includes(k))); }
+  addRelic(id) { if (!id) { this.chits(80); return; } this.run.relics.push(id); if (id === 'marrow') { this.run.max += 20; this.run.hp += 20; } SFX.play('loot'); this.toast(`Implant: ${RELICS[id].n}`, C.yel); this.ui.hud(); }
+  addStim() { const id = this.rng.pick(Object.keys(STIMS)); if (this.run.stims.length < 3) { this.run.stims.push(id); this.toast(`Stim: ${STIMS[id].n}`); SFX.play('loot'); this.ui.hud(); } }
+  addCard(c) { this.run.deck.push(c); this.toast(`${cardName(c)} added`); SFX.play('loot'); this.ui.hud(); }
+  async upgrade() { const c = await this.ui.pickCard(this.run.deck, { t: 'Upgrade a card', ok: 'Upgrade', up: true, filter: c => !c.up }); if (c) { c.up = 1; SFX.play('crit'); this.toast(`${cardName(c)} upgraded`, C.grn); } return c; }
+  offer(n, good, only) { const A = { tavi: ['needle', 'lash', 'nanite', 'drones', 'storm', 'sharpen', 'syncstr', 'shrapnel', 'hive'], brickell: ['riot', 'riposte', 'counter', 'holdline', 'firewall', 'charge', 'shrapnel', 'bunker'], ansel: ['rail', 'snap', 'gyro', 'magnum', 'killshot', 'loaded', 'deadeye', 'double', 'cutdeck'] }[this.run.hero], o = []; for (let g = 0; o.length < n && g < 200; g++) { const ra = only || +this.rng.weighted(good ? { 1: 42, 2: 42, 3: 16 } : { 1: 62, 2: 31, 3: 7 }); let p = Object.keys(CARDS).filter(k => CARDS[k].ra === ra && !o.some(x => x.id === k)); if (this.rng.chance(.3)) { const q = p.filter(k => A.includes(k)); if (q.length) p = q; } if (p.length) { const c = { id: this.rng.pick(p) }; if (this.rng.chance([0, 0, .12, .25][this.run.floor])) c.up = 1; o.push(c); } } return o; }
+
+  async use() {
+    const w = this.world, e = w && w.near; if (!e || this.ui.busy || this.using || this.scene !== 'world') return; this.using = true; const r = e.room, mark = () => { r.used[e.use] = 1; }; this.keys = {}; this.fire = false;
+    try {
+      if (e.use === 'implant') { mark(); SFX.play('crate'); const o = this.relicPool().slice(0, 2); await this.ui.reward({ title: 'Implant case', sub: 'Cold storage, still sealed. Take one.', relics: o.length ? o : null }); }
+      else if (e.use === 'secret') { mark(); SFX.play('crate'); this.chits(45); if (this.rng.chance(.3)) this.addRelic(this.relicPool()[0]); else this.addStim(); }
+      else if (e.use === 'event') { let id = r.used.id; if (!id) { const p = Object.keys(EVENTS).filter(k => !this.run.ev.includes(k)); id = r.used.id = this.rng.pick(p); this.run.ev.push(id); } mark(); await EVENTS[id].run(this, spriteURL('eventbox')); }
+      else if (e.use === 'terminal') { if (await runTerminal(this, r, spriteURL('terminal'))) mark(); }
+      else if (e.use === 'rest') { const n = Math.round(this.run.max * .35), i = await this.ui.choose({ t: 'Med station', img: spriteURL('station'), p: 'One charge left. The boss is close.', o: [{ l: 'Patch up', s: `Heal ${n} HP (now ${this.run.hp}/${this.run.max}).` }, { l: 'Tune a card', s: 'Upgrade one card for good.', off: !this.run.deck.some(c => !c.up) }, { l: 'Not yet' }] }); if (i === 0) { this.heal(n); mark(); } if (i === 1 && await this.upgrade()) mark(); }
+      else if (e.use === 'shop') await this.ui.shop(r);
+      else if (e.use === 'lift') { const m = Math.round((this.run.max - this.run.hp) * .7); this.saveRng(); await this.wipe(() => { this.run.floor++; this.run.hp += m; this.enterFloor(); }); if (m) this.toast(`Rested in the lift: +${m} HP`, C.grn); }
+      if (this.run) { this.ui.hud(); this.save(); }
+    } finally { this.using = false; }
+  }
+
+  /* ----- battles ----- */
+  startFight(room, foe, how) { const g = room.group.slice(), i = g.indexOf(foe.id); if (i > 0) { g.splice(i, 1); g.unshift(foe.id); } this.saveRng(); this.keys = {}; this.fire = false; SFX.play('enc'); this.world.text(foe.x, foe.y - 34, '!', C.red3); this.fight(g, how, room).catch(e => console.error(e)); }
+  async sideFight(group, foeClash) { const ok = await this.fight(group, 'normal', null, foeClash); return ok; }
+  async fight(group, how, room, foeClash = 0) {
+    const r = this.run, type = room ? room.type : 'norm', boss = type === 'boss', hack = r.hack > 0; let b; if (hack) r.hack--; const hpMul = this.pendingHp || 1; this.pendingHp = 0;
+    await this.wipe(() => { b = this.battle = new Battle(r, { group, start: how, rng: new RNG(this.rng.int(1, 2e9)), io: (t, d) => this.bv.live && this.battle === b ? this.bv.on(t, d) : Promise.resolve(false), foeClash: foeClash - (hack ? 2 : 0), hpMul }); this.ui.coach(null); this.setScene('battle'); this.bv.open(b, r.floor); this.ui.hud(); SFX.setMode(boss ? 'boss' : 'battle'); });
+    const end = new Promise(res => { const iv = setInterval(() => { if (this.battle !== b) { clearInterval(iv); res(null); } else if (b.over && !this.bv.ending) { clearInterval(iv); setTimeout(() => res(b.over), b.over === 'win' ? 1300 : 1200); } }, 60); }); b.busy = true; await b.begin(); b.busy = false; if (this.battle !== b) return false; await b.io('idle');
+    const res = await end; if (!res || this.battle !== b) return false; r.hp = Math.max(0, b.p.hp); r.stats.clash += b.stats.clash; r.stats.win += b.stats.win; r.stats.dealt += b.stats.dealt; this.ui.coach(null);
+    if (res === 'lose') { this.clearSave(); SFX.setMode(null); this.ui.end(false); return false; }
+    r.stats.fights++; const last = boss && r.floor === 3; await this.wipe(() => { this.bv.close(); this.battle = null; this.setScene('world'); if (room) this.world.cleared(room); else this.world.p.safe = 1; this.ui.hud(); SFX.setMode('explore'); });
+    if (last) { this.clearSave(); SFX.play('crit'); this.ui.end(true); return true; }
+    const el8 = type === 'elite', n = this.chits(boss ? 60 : el8 ? 35 : this.rng.int(13, 19), true), h = this.heal(4 + (r.relics.includes('kidney') ? 4 : 0)); if (!boss && this.rng.chance(el8 ? .6 : .28)) this.addStim();
+    const w = b.stats, sub = `+${n} chits${h ? `, +${h} HP` : ''}. You won ${w.win} of ${w.clash} clash${w.clash === 1 ? '' : 'es'}.`;
+    await this.ui.reward({ title: boss ? `${ENEMIES[group[0]].n} is out` : el8 ? `${ENEMIES[group[0]].n} folds` : 'Room cleared', sub, cards: this.offer(3, boss || el8, boss ? 3 : 0), relics: boss ? [...this.relicPool(true).slice(0, 2), ...this.relicPool().slice(0, 1)] : el8 ? this.relicPool().slice(0, 2) : null });
+    if (boss) { await this.upgrade(); this.toast('The lift is open'); } this.save(); return true;
+  }
+  /* first-battle hints */
+  tut(k, b) {
+    const T1 = this.opt.tut; if (T1.done) return; const once = (id, h, next) => { if (T1[id]) return false; T1[id] = 1; this.saveOpt(); this.ui.coach(h, next); return true; };
+    if (k === 'idle' && b.turn === 1 && !T1.a) once('a', `The box above each enemy is its <b>next attack</b>. ${icon('clash', C.cy3)} blue dice are for the clash, ${icon('dmg', C.org)} orange dice are the damage.`, () => once('b', `${this.touch ? 'Drag' : 'Drag'} a card <b>onto that box</b> to clash. Higher roll wins: the winner acts and the loser’s action is cancelled. You see your exact odds before you let go.`));
+    if (k === 'win') once('w', `Clash won: its attack is gone and yours landed. You also earned ${icon('sync', C.cy)} <b>SYNC</b>, which buys rerolls and Overclock.`);
+    if (k === 'lose') once('l', 'You lost that clash, so its move went through at once. Defence cards are safer: even when they lose you keep half the Block.');
+  }
+}
+let game; const boot = () => { game = new Game(); window.game = game; };
+(document.fonts && document.fonts.load ? Promise.race([Promise.all([document.fonts.load('16px "Jersey 15"'), document.fonts.load('700 16px "Pixelify Sans"')]), sleep(1500)]) : Promise.resolve()).then(boot, boot);
