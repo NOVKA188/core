@@ -42,7 +42,7 @@ You can also open `index.html` straight from disk.
 | `js/world.js` | Floors, rooms, enemies on the map |
 | `js/events.js` | Strangers and terminals |
 | `js/gfx.js` | The painter: sculpts shaded pixel sprites from simple shapes, plus the dice |
-| `js/sprites.js` | Heroes, enemies, bosses and props. Every human face goes through the shared `face()` painter |
+| `js/sprites.js` | Heroes, enemies, bosses and props. Human faces (not robots) share the `face()` painter |
 | `js/scenery.js` | Floors, walls, neon signs, lighting, fog, battle backdrops and the title city |
 | `js/art.js` | Card pictures, implants, stims and small icons |
 | `js/audio.js` | Sound effects and music, made in code |
