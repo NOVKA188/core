@@ -1,11 +1,6 @@
 'use strict';
 /* Exploration: floor generation, tile baking, movement, awareness, shooting. */
 const T = 16, CW = 24, CH = 20, GW = 5, GH = 4;
-const THEME = {
-  1: { fl: '#3e6b73', fl2: '#477882', fl3: '#355d66', line: '#2c4f59', cap: '#2b4557', lip: '#5f8ea0', face: '#1f3342', face2: '#182835', trim: '#e8b04a', neon: '#ff4f9a', neon2: '#38f2d0', void: '#0e1520', deco: ['cart', 'crate', 'plant', 'barrel'] },
-  2: { fl: '#8a5a44', fl2: '#96654d', fl3: '#7a4e3b', line: '#633c2f', cap: '#573541', lip: '#a06a62', face: '#3c232c', face2: '#2f1a22', trim: '#f2c14e', neon: '#ff6b1a', neon2: '#6be4ff', void: '#160d13', deco: ['rack', 'crate', 'barrel', 'rack'] },
-  3: { fl: '#cfc9e2', fl2: '#dcd7ec', fl3: '#bdb5d6', line: '#a79dc6', cap: '#7a70a8', lip: '#d9a93f', face: '#564b86', face2: '#463b73', trim: '#d9a93f', neon: '#b14cff', neon2: '#ff3355', void: '#1c1732', deco: ['table', 'plant', 'crate', 'plant'] },
-};
 const ROOM_ICON = { start: '', fight: '', elite: 'elite', boss: 'boss', shop: 'shop', event: 'event', chest: 'chest', rest: 'rest', secret: 'secret' };
 
 function planFloor(rng) {
@@ -41,7 +36,7 @@ class World {
     }
     for (const a of this.rooms) for (const j of a.links) if (j > a.i) this.corridor(a, this.rooms[j]);
     for (const r of this.rooms) this.furnish(r);
-    this.walls(); this.bake();
+    this.walls(); this.fittings(); this.chunks = {}; this.lt = new Lights(); this.fl = [];
     const at = this.rooms[run.at || 0]; this.p = { x: at.cx * T + 8, y: at.cy * T + 26, vx: 0, vy: 0, left: false, aim: 0, dash: 0, dcd: 0, cd: 0, run: 0, safe: 1, step: 0 };
     if (run.at) { const d = this.freeSpot(at); this.p.x = d.x; this.p.y = d.y; }
     this.cam = { x: this.p.x, y: this.p.y }; this.room = at; this.locked = null; this.near = null;
@@ -57,7 +52,7 @@ class World {
     else { const y0 = a.y + a.h, y1 = b.y; for (let y = y0; y < y1; y++) for (let k = -1; k <= 1; k++) this.set(a.cx + k, y, 1); const g1 = gate(a, a.cx - 1, y0, 3, 1), g2 = gate(b, b.cx - 1, y1 - 1, 3, 1); if (sec) { const g = secR === b ? g1 : g2; g.crack = true; g.sec = secR; } }
     for (const g of this.gates) if (g.crack && g.sec && g.sec.seen) g.open = true;
   }
-  ent(k, x, y, o = {}) { const box = { crate: [7, 7], barrel: [6, 6], chest: [9, 7], goldchest: [10, 7], terminal: [9, 7], eventbox: [10, 7], station: [11, 7], stand: [17, 9], lift: [17, 8], cart: [16, 8], rack: [9, 8], table: [14, 8], plant: [5, 5], mags: [0, 0] }[k] || [8, 6]; const e = { k, x, y, bw: box[0], bh: box[1], ph: this.rng.next() * 4, ...o }; this.ents.push(e); return e; }
+  ent(k, x, y, o = {}) { const box = { crate: [7, 7], barrel: [6, 6], chest: [9, 7], goldchest: [10, 7], terminal: [9, 7], eventbox: [10, 7], station: [11, 7], stand: [17, 9], lift: [17, 8], cart: [16, 8], rack: [9, 8], wreck: [12, 6], firebarrel: [7, 6], table: [14, 8], plant: [5, 5], mags: [0, 0] }[k] || [8, 6]; const e = { k, x, y, bw: box[0], bh: box[1], ph: this.rng.next() * 4, ...o }; this.ents.push(e); return e; }
   furnish(r) {
     const rng = this.rng, th = this.th, C0 = [r.cx * T + 8, r.cy * T + 8], id = (k, n = 0) => k + n;
     const act = (k, x, y, use, label) => this.ent(k, x, y, { room: r, use, label });
@@ -90,59 +85,49 @@ class World {
     add.forEach(([x, y]) => this.set(x, y, 2));
     add.forEach(([x, y]) => { if (this.tile(x, y + 1) === 1 && !this.tile(x, y - 1)) this.set(x, y - 1, 2); });
   }
-  bake() {
-    const cv = this.map = newCanvas(this.W * T, this.H * T), g = cv.getContext('2d'), p = new Pen(g), th = this.th, f = this.run.floor;
-    g.fillStyle = th.void; g.fillRect(0, 0, cv.width, cv.height);
-    const inRoom = (x, y) => this.rooms.find(r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
+  isFace(x, y) { return this.tile(x, y) === 2 && this.tile(x, y + 1) === 1; }
+  /* choose signs, pipes, posters and litter from the tile position, so a floor always looks the same */
+  fittings() {
+    const f = this.run.floor, S = HD * T; this.fits = []; this.lamps = []; let last = -9, ly = -1, n = 0, m = 0;
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) {
-      const t = this.tile(x, y), X = x * T, Y = y * T, h = hash2(x, y); if (!t) continue;
-      if (t === 1) {
-        const r = inRoom(x, y);
-        if (f === 1) {
-          p.r(X, Y, T, T, h < 0.18 ? th.fl2 : h > 0.86 ? th.fl3 : th.fl).r(X, Y + 15, T, 1, th.line).r(X + 15, Y, 1, T, th.line).r(X, Y, 15, 1, '#54858f');
-          if (h > 0.93) { p.b(X + 2, Y + 5, 12, 7, '#2f5661', null, null, 2).r(X + 4, Y + 6, 6, 1, th.neon2).r(X + 7, Y + 9, 4, 1, th.neon); }
-          else if (h > 0.9) p.b(X + 3, Y + 3, 10, 10, '#2c4f59', '#477882', null, 2).r(X + 5, Y + 6, 6, 1, '#1f3b44').r(X + 5, Y + 9, 6, 1, '#1f3b44');
-          else if (h < 0.04) p.l(X + 1, Y + 3, X + 13, Y + 12, th.line).p(X + 6, Y + 6, th.line);
-          else if (h < 0.07) p.r(X + 4, Y + 6, 3, 2, C.n6).r(X + 9, Y + 9, 2, 2, th.trim);
-        } else if (f === 2) {
-          p.r(X, Y, T, T, (x + y) % 2 ? th.fl : th.fl2).r(X, Y + 15, T, 1, th.line).r(X + 15, Y, 1, T, th.line).r(X, Y, 15, 1, '#a9745a').p(X + 2, Y + 2, th.line).p(X + 12, Y + 2, th.line).p(X + 2, Y + 12, th.line).p(X + 12, Y + 12, th.line);
-          if (h > 0.92) { p.r(X + 2, Y + 3, 12, 10, th.face2); for (let i = 0; i < 4; i++) p.r(X + 3, Y + 4 + i * 2, 10, 1, i % 2 ? th.neon : '#8a2f14'); }
-          else if (h < 0.05) p.r(X + 3, Y + 5, 8, 1, th.fl3).r(X + 5, Y + 8, 7, 1, th.fl3);
-        } else {
-          p.r(X, Y, T, T, (x + y) % 2 ? th.fl : th.fl2).r(X, Y + 15, T, 1, th.fl3).r(X + 15, Y, 1, T, th.fl3);
-          if (h < 0.25) p.l(X + 2, Y + 12, X + 9, Y + 4, th.fl3).p(X + 10, Y + 4, th.fl3).p(X + 11, Y + 3, th.fl3);
-          if (r && (x === r.x || x === r.x + r.w - 1 || y === r.y || y === r.y + r.h - 1)) p.r(X + 5, Y + 5, 6, 6, th.fl3).r(X + 6, Y + 6, 4, 4, th.trim);
-        }
-        if (r && f === 3 && r.fight && Math.abs(y - r.cy) <= 1) { p.r(X, Y, T, T, '#7a2350').r(X, Y + (Math.abs(y - r.cy) ? (y < r.cy ? 0 : 14) : 7), T, Math.abs(y - r.cy) ? 2 : 1, Math.abs(y - r.cy) ? th.trim : '#8f2f62'); }
-        if (this.tile(x, y - 1) === 2) { g.globalAlpha = .4; p.r(X, Y, T, 4, C.ink); g.globalAlpha = 1; }
-        if (this.tile(x - 1, y) === 2) { g.globalAlpha = .2; p.r(X, Y, 2, T, C.ink); g.globalAlpha = 1; }
-      }
+      const h = hash2(x + 7, y + 3), t = this.tile(x, y); if (y !== ly) { last = -9; ly = y; }
+      if (this.isFace(x, y)) {
+        const wide = this.isFace(x - 1, y) && this.isFace(x + 1, y); let k = null; if (x - last < 2) continue;
+        if ((h > .72 && x - last > 2 || x - last > 6 && h > .4) && wide) k = SIGNS[f][(n++) % SIGNS[f].length]; else if (h < .4) k = HANG[f][(m++) % HANG[f].length]; if (!k || (!wide && FIT[k][0] > 26)) continue; last = x;
+        const w = FIT[k][0], H = FIT[k][1], X = x * S + 16 - (w >> 1), Y = y * S - 16 + (H > 34 ? 4 : H > 25 ? 7 : k === 'graf' ? 16 : 9); this.fits.push({ k, X, Y });
+        if (SIGN_COL[k]) this.lamps.push({ k, X, Y, w, h: H, x: x * T + 8, y: y * T + 6, fy: (y + 1) * T, col: SIGN_COL[k], r: k === 'window' ? 34 : k === 'lamp3' ? 58 : 72, ph: hash2(x + 40, y + 11), a: k === 'window' ? .5 : .95 });
+      } else if (t === 1 && hash2(x + 31, y + 77) < .075) { const k = LITTER[f][Math.floor(hash2(x + 5, y + 19) * LITTER[f].length)], w = FIT[k][0], H = FIT[k][1], X = x * S + 16 - (w >> 1) + Math.round((h - .5) * (k === 'grate' ? 0 : 10)), Y = y * S + 16 - (H >> 1); this.fits.push({ k, X, Y, fl: 1 }); if (k === 'grate') this.lamps.push({ k, X, Y, w, h: H, x: x * T + 8, y: y * T + 8, fy: 0, col: SIGN_COL.grate, r: 44, ph: h * .7, a: .8 }); }
     }
-    for (const r of this.rooms) { // room emblems
-      const x = r.cx * T + 8, y = r.cy * T + 8;
-      if (r.type === 'boss' || r.type === 'start') { const R = r.type === 'boss' ? 46 : 26; g.globalAlpha = .55; p.e(x, y, R, R * .72, r.type === 'boss' ? th.neon : th.neon2); g.globalAlpha = 1; p.e(x, y, R - 3, R * .72 - 3, f === 3 ? '#a79dc6' : th.line).e(x, y, R - 6, R * .72 - 6, th.fl3); if (r.type === 'boss') { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; p.r(x + Math.cos(a) * (R - 11) - 1, y + Math.sin(a) * (R * .72 - 10) - 1, 3, 3, th.trim); } } else p.b(x - 6, y - 6, 13, 13, th.fl2, null, th.line).p(x - 3, y - 3, th.line).p(x + 3, y + 3, th.line).r(x - 1, y - 1, 2, 2, th.line).p(x + 3, y - 3, th.line).p(x - 3, y + 3, th.line); }
-      if (r.type === 'shop') { p.b(x - 46, y - 34, 93, 62, '#7b3fa0', th.trim, th.trim, 2).b(x - 42, y - 30, 85, 54, '#5a2a80', C.pu3, null, 1); }
-      if (r.type === 'rest') p.b(x - 24, y - 16, 49, 38, C.grn1, C.grn, C.grn, 3);
-      if (r.type === 'chest' || r.type === 'secret') p.b(x - 22, y - 14, 45, 34, th.line, th.trim, th.trim, 3);
-    }
-    for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.tile(x, y) === 2) {
-      const X = x * T, Y = y * T, h = hash2(x + 7, y + 3), south = this.tile(x, y + 1) === 1;
-      if (south) {
-        p.r(X, Y, T, T, th.face).r(X, Y, T, 2, th.lip).r(X, Y + 2, T, 1, th.face2).r(X, Y + 14, T, 2, th.face2);
-        if (f === 1) { p.r(X + (y % 2 ? 4 : 11), Y + 3, 1, 5, th.face2).r(X, Y + 8, T, 1, th.face2).r(X + (y % 2 ? 11 : 4), Y + 9, 1, 5, th.face2); if (h > 0.82) { p.b(X + 2, Y + 3, 12, 9, C.ink, th.neon, th.neon, 1); const k = Math.floor(h * 100) % 3; if (k === 0) p.r(X + 4, Y + 7, 8, 2, th.neon2).r(X + 5, Y + 9, 6, 1, th.neon2).r(X + 6, Y + 4, 1, 2, C.white).r(X + 9, Y + 4, 1, 2, C.white); else if (k === 1) p.r(X + 5, Y + 5, 2, 5, th.neon2).r(X + 9, Y + 5, 2, 5, th.trim); else p.r(X + 4, Y + 5, 8, 1, C.white).r(X + 4, Y + 7, 5, 1, th.neon2).r(X + 4, Y + 9, 7, 1, th.neon2); } else if (h < 0.12) p.r(X + 6, Y + 3, 2, 11, '#38536a').r(X + 5, Y + 6, 4, 1, C.n5); }
-        if (f === 2) { if (h > 0.8) { p.r(X + 2, Y + 4, 12, 9, C.ink); for (let i = 0; i < 3; i++) p.r(X + 3, Y + 5 + i * 3, 10, 2, i % 2 ? th.neon : th.trim); } else if (h < 0.3) { for (let i = 0; i < 4; i++) p.r(X + i * 4, Y + 10, 2, 3, th.trim).r(X + i * 4 + 2, Y + 10, 2, 3, C.ink); } else p.r(X + 3, Y + 6, 2, 2, th.lip).r(X + 11, Y + 6, 2, 2, th.lip); }
-        if (f === 3) { p.r(X, Y + 11, T, 1, th.trim); if (h > 0.78) p.b(X + 4, Y + 3, 8, 7, C.ink, th.trim, th.trim, 0).r(X + 6, Y + 5, 4, 3, h > 0.9 ? th.neon2 : th.neon); else if (x % 3 === 0) p.r(X + 7, Y + 3, 2, 8, th.neon).p(X + 7, Y + 3, C.white); else p.r(X + 3, Y + 5, 10, 4, th.face2); }
-      } else {
-        p.r(X, Y, T, T, th.cap); if (f === 1 && h > .85) p.r(X + 4, Y + 5, 7, 6, th.face).r(X + 5, Y + 6, 5, 1, th.lip); if (f === 2 && (x + y) % 3 === 0) p.r(X + 5, Y + 5, 5, 5, th.face2).r(X + 6, Y + 6, 3, 3, h > .6 ? th.neon : th.face); if (f === 3 && (x + y) % 2) p.r(X + 6, Y + 6, 4, 4, th.face);
-        const o = (a, b) => this.tile(x + a, y + b) !== 2 || (b === 0 && this.tile(x + a, y + 1) === 1 && this.tile(x + a, y) === 2);
-        if (this.tile(x, y - 1) !== 2) p.r(X, Y, T, 1, th.lip).r(X, Y + 1, T, 1, th.face); if (o(-1, 0)) p.r(X, Y, 1, T, th.lip); if (o(1, 0)) p.r(X + 15, Y, 1, T, th.lip);
-      }
-    }
-    // neon light spilling onto floor under bright wall tiles
-    g.globalCompositeOperation = 'lighter';
-    for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.tile(x, y) === 2 && this.tile(x, y + 1) === 1 && hash2(x + 7, y + 3) > (f === 1 ? .82 : .8)) { const X = x * T + 8, Y = y * T + 22; [[20, 9], [13, 6], [7, 3]].forEach(([a, b]) => { g.globalAlpha = f === 3 ? .05 : .09; p.e(X, Y, a, b, th.neon); }); }
-    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
+  /* paint one room-sized piece of the map the first time it is seen */
+  chunk(cx, cy) {
+    const key = cx + ',' + cy; if (this.chunks[key] !== undefined) return this.chunks[key]; if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return this.chunks[key] = null;
+    const S = HD * T, W = CW * S, H = CH * S, x0 = cx * CW, y0 = cy * CH, f = this.run.floor, r = this.rooms.find(q => q.gx === cx && q.gy === cy); let any = false; for (let y = 0; y < CH && !any; y++) for (let x = 0; x < CW; x++) if (this.tile(x0 + x, y0 + y)) { any = true; break; } if (!any) return this.chunks[key] = null;
+    const cv = newCanvas(W, H), g = cv.getContext('2d'), im = g.createImageData(W, H), D8 = im.data;
+    const put = (X, Y, R, t) => { t += BAY[(Y & 3) * 4 + (X & 3)] * .5; const c = R[t < 0 ? 0 : t > 5 ? 5 : t | 0], i = (Y * W + X) * 4; D8[i] = c[0]; D8[i + 1] = c[1]; D8[i + 2] = c[2]; D8[i + 3] = 255; };
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+      const wx = x0 + x, wy = y0 + y, t = this.tile(wx, wy); if (!t) continue; const PX = x * S, PY = y * S, WX = wx * S, WY = wy * S;
+      if (t === 1) {
+        const up = this.tile(wx, wy - 1) === 2, lf = this.tile(wx - 1, wy) === 2, rt = this.tile(wx + 1, wy) === 2, inr = r && wx >= r.x && wy >= r.y && wx < r.x + r.w && wy < r.y + r.h, red = inr && f === 3 && r.fight ? wy - r.cy : 9, ucx = r ? (r.cx * T + 8) * HD : 0, ucy = r ? (r.cy * T + 8) * HD : 0;
+        for (let ly = 0; ly < S; ly++) for (let lx = 0; lx < S; lx++) {
+          let [R, v] = floorPx(f, WX + lx, WY + ly, wx, wy);
+          if (red >= -1 && red <= 1) { const e = red === -1 ? ly : red === 1 ? 31 - ly : 16, X = WX + lx, Y = WY + ly; v = 2.3 + (hash2(X, Y) - .5) * .9 + (vn(X / 20, Y / 20) - .5) * 1.4; R = G1.carpet; if (e < 2) { v -= 1.6; } else if (e < 5) { R = G1.gold; v = e === 3 ? 3.2 : 2.2; } else if ((Math.abs((X & 31) - 16) + Math.abs((Y & 31) - 16)) === 11) v += 1; }
+          if (inr) { const q = emblemPx(f, r.type, WX + lx - ucx, WY + ly - ucy); if (q) { if (q[0]) { R = q[0]; v = q[1] + (v - 2.3) * .6; } else v += q[1]; } }
+          if (up && ly < 18) v -= (18 - ly) * .14; if (lf && lx < 7) v -= (7 - lx) * .2; if (rt && lx > 25) v -= (lx - 25) * .16; put(PX + lx, PY + ly, R, v);
+        }
+        continue;
+      }
+      const face = this.isFace(wx, wy), half = !face && this.isFace(wx, wy + 1), nb = (a, b) => { const q = this.tile(wx + a, wy + b); return q === 2 ? 0 : q === 1 ? 2 : 1; }, L = nb(-1, 0), Rr = nb(1, 0), U = nb(0, -1), Dn = nb(0, 1), R3 = [0, G1.roof, G1.roof2, G1.roof3][f], lfF = this.isFace(wx - 1, wy), rtF = this.isFace(wx + 1, wy);
+      for (let ly = 0; ly < S; ly++) for (let lx = 0; lx < S; lx++) {
+        if (face || (half && ly >= 16)) { const fy = face ? ly + 16 : ly - 16; let [R, v] = facePx(f, WX + lx, WY + ly, WX + lx, fy); if (L && lx < 2) v -= 1; if (Rr && lx > 29) v -= 1.2; put(PX + lx, PY + ly, R, v); continue; }
+        let [R, v] = roofPx(f, WX + lx, WY + ly); const lip = k => k === 2 ? 5.4 : 4.5, bot = half ? 15 - ly : 99; if (bot < 2) v = bot ? 4.5 : 5.4; else if (bot === 2) v = .4; if (L && lx < 2) v = lx ? .5 : lip(L); if (Rr && lx > 29) v = lx === 31 ? lip(Rr) : .5; if (U && ly < 2) v = ly ? .5 : lip(U); if (Dn && ly > 29) v = ly === 31 ? lip(Dn) - 1 : .5;
+        if (lfF && lx === 0 && !half) v = 4.5; if (rtF && lx === 31 && !half) v = 4.5; put(PX + lx, PY + ly, R3, v);
+      }
+    }
+    g.putImageData(im, 0, 0); for (const q of this.fits) { const X = q.X - x0 * S, Y = q.Y - y0 * S; if (X < -40 || Y < -56 || X > W || Y > H) continue; g.globalAlpha = q.fl && q.k !== 'grate' ? .85 : 1; g.drawImage(fit(q.k).r, X - 1, Y - 1); } g.globalAlpha = 1; return this.chunks[key] = cv;
+  }
+  /* paint neighbouring rooms ahead of time, one per call, so walking in never stutters */
+  prebake() { const r = this.room; for (const j of [r.i, ...r.links]) { const q = this.rooms[j], k = q.gx + ',' + q.gy; if (this.chunks[k] === undefined) { this.chunk(q.gx, q.gy); return; } } }
 
   /* ----- collision ----- */
   solid(x, y, hw = 5, hh = 4, forBolt) {
@@ -166,13 +151,13 @@ class World {
     const tgt = this.autoTarget(); let ax, ay;
     if (inp.aim) { ax = inp.aim.x - p.x; ay = inp.aim.y - (p.y - 9); } else if (tgt) { ax = tgt.x - p.x; ay = tgt.y - 6 - (p.y - 9); } else if (m > .12) { ax = mx; ay = my; } else { ax = Math.cos(p.aim); ay = Math.sin(p.aim); }
     p.aim = Math.atan2(ay, ax); p.left = Math.abs(ax) > .5 ? ax < 0 : p.left;
-    if (inp.fire && p.cd <= 0) { p.cd = .3; p.kick = 1; const c = Math.cos(p.aim), s = Math.sin(p.aim); this.bolts.push({ x: p.x + c * 11, y: p.y - 8 + s * 9, vx: c * 280, vy: s * 280, t: .8 }); SFX.play('shoot'); }
+    if (inp.fire && p.cd <= 0) { p.cd = .3; p.kick = 1; const c = Math.cos(p.aim), s = Math.sin(p.aim); this.bolts.push({ x: p.x + c * 11, y: p.y - 8 + s * 9, vx: c * 280, vy: s * 280, t: .8 }); this.fl.push({ x: p.x + c * 14, y: p.y - 8 + s * 12, r: 54, c: '#ffd08a', t: .09, m: .09 }); SFX.play('shoot'); }
     p.kick = Math.max(0, (p.kick || 0) - dt * 8);
     // rooms
     const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 2) / T), r = this.rooms.find(q => tx > q.x && ty > q.y && tx < q.x + q.w - 1 && ty < q.y + q.h - 1);
     if (r && r !== this.room) { this.room = r; if (!r.seen) { r.seen = true; G.roomSeen(r); } }
     if (r && r.fight && !r.clear && this.locked !== r) { this.locked = r; this.lockT = this.time; SFX.play('gate'); this.shakeT = .15; G.roomLocked(r); }
-    this.updateBolts(dt); this.updateFoes(dt);
+    this.updateBolts(dt); this.updateFoes(dt); for (const q of this.fl) q.t -= dt; this.fl = this.fl.filter(q => q.t > 0);
     for (const q of this.parts) { q.t -= dt; if (!q.gh) { q.x += (q.vx || 0) * dt; q.y += (q.vy || 0) * dt; if (q.g) q.vy += q.g * dt; } } this.parts = this.parts.filter(q => q.t > 0);
     this.near = null; let bd = 30; for (const e of this.ents) if (e.use && !(e.room.used[e.use] && e.use !== 'lift' && e.use !== 'shop')) { const d = Math.hypot(e.x - p.x, (e.y - 4 - p.y) * 1.2) - e.bw * .6; if (d < bd) { bd = d; this.near = e; } } if (bd > 22) this.near = null;
     this.cam.x = lerp(this.cam.x, p.x + Math.cos(p.aim) * 12, 1 - Math.pow(.002, dt)); this.cam.y = lerp(this.cam.y, p.y - 8 + Math.sin(p.aim) * 8, 1 - Math.pow(.002, dt));
@@ -192,8 +177,8 @@ class World {
   }
   smash(e) {
     if (!this.ents.includes(e)) return; this.ents.splice(this.ents.indexOf(e), 1); e.room.used[e.key] = 1; const barrel = e.k === 'barrel';
-    this.burst(e.x, e.y - 6, barrel ? [C.org, C.yel, C.red2] : ['#c98a4b', '#8a5a2c', '#eab576'], barrel ? 24 : 10, barrel ? 130 : 70); SFX.play(barrel ? 'boom' : 'crate');
-    if (barrel) { this.shakeT = .25; for (const o of this.ents.slice()) if (o.brk && Math.hypot(o.x - e.x, o.y - e.y) < 30) setTimeout(() => this.smash(o), 90); const f = this.foes.find(f => f.room === this.room && Math.hypot(f.x - e.x, f.y - e.y) < 40); if (f) this.g.pendingHp = .8; if (Math.hypot(this.p.x - e.x, this.p.y - e.y) < 24 && this.p.dash <= 0) this.g.fieldHurt(4); }
+    this.burst(e.x, e.y - 6, barrel ? [C.org, C.yel, C.red2] : ['#646052', '#938d78', '#5c2520'], barrel ? 24 : 10, barrel ? 130 : 70); SFX.play(barrel ? 'boom' : 'crate');
+    if (barrel) { this.fl.push({ x: e.x, y: e.y - 8, r: 130, c: '#ff8a3a', t: .5, m: .5 }); this.shakeT = .25; for (const o of this.ents.slice()) if (o.brk && Math.hypot(o.x - e.x, o.y - e.y) < 30) setTimeout(() => this.smash(o), 90); const f = this.foes.find(f => f.room === this.room && Math.hypot(f.x - e.x, f.y - e.y) < 40); if (f) this.g.pendingHp = .8; if (Math.hypot(this.p.x - e.x, this.p.y - e.y) < 24 && this.p.dash <= 0) this.g.fieldHurt(4); }
     else this.g.crateLoot(e);
   }
   openCrack(g) { if (g.open) return; g.open = true; SFX.play('boom'); this.shakeT = .3; this.burst(g.x + g.w / 2, g.y + g.h / 2, [this.th.cap, this.th.lip, this.th.face], 26, 110); this.g.toast('Hidden door'); }
@@ -221,33 +206,64 @@ class World {
 
   /* ----- draw ----- */
   draw(g, VW, VH, touch) {
-    const p = this.p, sh = this.shakeT > 0 && this.g.opt.shake ? 2 : 0; let cx = Math.round(clamp(this.cam.x, VW / 2 - 40, this.W * T - VW / 2 + 40) - VW / 2 + (Math.random() - .5) * sh * 2), cy = Math.round(clamp(this.cam.y, VH / 2 - 40, this.H * T - VH / 2 + 40) - VH / 2 + (Math.random() - .5) * sh * 2);
-    this.ox = cx; this.oy = cy; g.fillStyle = this.th.void; g.fillRect(0, 0, VW, VH); g.drawImage(this.map, -cx, -cy); g.save(); g.translate(-cx, -cy);
-    const P = new Pen(g), t = this.time, fr = Math.floor(t * 6), vis = e => e.x > cx - 50 && e.x < cx + VW + 50 && e.y > cy - 20 && e.y < cy + VH + 70;
-    for (const q of this.gates) this.drawGate(P, g, q, t);
-    const L = []; for (const e of this.ents) if (vis(e)) L.push({ y: e.y, d: () => { shadow(g, e.x, e.y, e.bw + 1); const used = e.use && e.room.used[e.use] && e.use !== 'shop'; const id = used && (e.k === 'chest' || e.k === 'goldchest') ? 'chestopen' : e.k; drawSprite(g, id, e.x, e.y, { frame: used ? 0 : fr / 2 + e.ph }); if (e.use && !used) { const y = e.y - sprite(e.k).h - 6 + Math.round(Math.sin(t * 4)); P.r(e.x - 2, y, 5, 2, C.yel).r(e.x - 1, y + 2, 3, 1, C.yel).p(e.x, y + 3, C.yel); } } });
-    for (const f of this.foes) if (vis(f) && (f.room.seen)) L.push({ y: f.y, d: () => { shadow(g, f.x, f.y, Math.min(20, sprite(f.id).w / 2.6)); const w = f.wind > 0; drawSprite(g, f.id, f.x + (w ? (fr % 2 ? 1 : -1) : 0), f.y, { left: f.left, frame: f.moving ? t * 10 + f.ph : t * 6 + f.ph, run: f.moving, flash: w && f.wind < .12 }); const h = sprite(f.id).h; if (f.st === 'alert' || w) pxText(g, '!', f.x, f.y - h - 10, w ? C.red2 : C.yel); else if (f.st === 'idle' && f.room === this.locked && !f.big) { const s = Math.floor(t * 2 + f.ph) % 3; for (let i = 0; i <= s; i++) P.r(f.x - 4 + i * 4, f.y - h - 4, 2, 2, C.white); } } });
-    L.push({ y: p.y, d: () => this.drawHero(g, P, p, t) });
-    L.sort((a, b) => a.y - b.y).forEach(o => o.d());
-    for (const b of this.bolts) { const a = Math.atan2(b.vy, b.vx), c = Math.cos(a), s = Math.sin(a); for (let i = 3; i >= 0; i--) P.r(b.x - c * i * 2 - 1, b.y - s * i * 2 - 1, i ? 2 : 3, i ? 2 : 3, i > 1 ? this.th.neon : i ? C.yel : C.white); }
-    for (const q of this.parts) { if (q.gh) { drawSprite(g, this.run.hero, q.x, q.y, { left: q.l, alpha: q.t / q.m * .5 }); continue; } if (q.txt) { pxText(g, q.txt, q.x, q.y, q.c); continue; } g.globalAlpha = Math.min(1, q.t / q.m * 1.6); P.r(q.x, q.y, q.s, q.s, q.c); g.globalAlpha = 1; }
-    g.restore(); this.weather(g, VW, VH, cx, cy, t);
+    const p = this.p, th = this.th, f = this.run.floor, sh = this.shakeT > 0 && this.g.opt.shake ? 2 : 0, sn = v => Math.round(v * HD) / HD, cx = sn(clamp(this.cam.x, VW / 2 - 40, this.W * T - VW / 2 + 40) - VW / 2 + (Math.random() - .5) * sh * 2), cy = sn(clamp(this.cam.y, VH / 2 - 40, this.H * T - VH / 2 + 40) - VH / 2 + (Math.random() - .5) * sh * 2);
+    this.ox = cx; this.oy = cy; const t = this.time, fr = Math.floor(t * 6), L = this.lt, vis = e => e.x > cx - 60 && e.x < cx + VW + 60 && e.y > cy - 20 && e.y < cy + VH + 80; if ((this.pb = (this.pb || 0) + 1) % 8 === 0) this.prebake();
+    // the city below, then the floor
+    g.fillStyle = th.void; g.fillRect(0, 0, VW, VH); const vd = voidTex(f), px = sn(-((cx * .5) % 512)), py = sn(-((cy * .5) % 512)); for (let y = py; y < VH; y += 512) for (let x = px; x < VW; x += 512) g.drawImage(vd, x, y); if (px > 0) g.drawImage(vd, px - 512, py); if (py > 0) g.drawImage(vd, px, py - 512);
+    for (let j = Math.floor(cy / (CH * T)); j <= Math.floor((cy + VH) / (CH * T)); j++) for (let i = Math.floor(cx / (CW * T)); i <= Math.floor((cx + VW) / (CW * T)); i++) { const c = this.chunk(i, j); if (c) g.drawImage(c, i * CW * T - cx, j * CH * T - cy, CW * T, CH * T); }
+    // light map
+    L.begin(VW, VH, th.amb); const lamps = this.lamps.filter(q => q.x > cx - 90 && q.x < cx + VW + 90 && q.y > cy - 90 && q.y < cy + VH + 90); for (const q of lamps) { q.on = flick(t, q.ph); L.add(q.x - cx, q.y - cy + (q.fy ? 12 : 0), q.r, q.col, q.a * q.on * .8, q.fy ? q.r * .85 : q.r); }
+    for (const r of this.rooms) if (r.seen) L.add(r.cx * T + 8 - cx, r.cy * T + 8 - cy, r.w * 10, th.spot, r === this.room ? .3 : .14, r.h * 10);
+    for (const e of this.ents) { const G = ENT_GLOW[e.k]; if (!G || !vis(e)) continue; const used = e.use && e.room.used[e.use] && e.use !== 'shop'; if (!used) L.add(e.x - cx, e.y - 8 - cy, G[1], G[0], G[2] * (e.k === 'firebarrel' ? .8 + hash2(fr, Math.floor(e.ph * 99)) * .3 : 1)); }
+    for (const e of this.foes) if (vis(e) && e.room.seen) L.add(e.x - cx, e.y - sprite(e.id).h * .55 - cy, 20 + sprite(e.id).w * .8, FOE_GLOW[e.id] || '#ffffff', .5);
+    for (const q of this.gates) if (!q.crack) { const cl = this.closed(q); L.add(q.x + q.w / 2 - cx, q.y + q.h / 2 - cy, cl ? 52 : 26, cl ? '#ff2f45' : '#3fd66b', cl ? .75 + Math.sin(t * 9) * .15 : .32); }
+    L.add(p.x - cx, p.y - 10 - cy, 92, '#c8d4e2', .62); L.add(p.x - cx + Math.cos(p.aim) * 42, p.y - 8 - cy + Math.sin(p.aim) * 42, 50, '#dfe6d8', .3);
+    for (const b of this.bolts) L.add(b.x - cx, b.y - cy, 30, '#ffb25a', .8); for (const q of this.fl) L.add(q.x - cx, q.y - cy, q.r, q.c, q.t / q.m);
+    const R = this.room; let sx = 0, sy = 0; if (R && !R.clear) { sx = R.cx * T + 8 + Math.sin(t * .45 + R.i) * R.w * 6.4 - cx; sy = R.cy * T + 8 + Math.sin(t * .71 + R.i * 2) * R.h * 5.6 - cy; L.add(sx, sy, 44, th.spot, .55, 30); }      // a patrol drone's searchlight
+    g.save(); g.translate(-cx, -cy); const P = new Pen(g);
+    // neon smeared over the wet floor
+    if (f !== 2) { g.globalCompositeOperation = 'lighter'; for (const q of lamps) if (q.fy) { const c = fit(q.k).gr; if (!c) continue; const n = 6, hh = q.h * .8 / n; for (let i = 0; i < n; i++) { g.globalAlpha = .2 * q.on * (1 - i / n) * q.a; g.save(); g.scale(1, -1); g.drawImage(c, 0, c.height - (i + 1) * c.height / n, c.width, c.height / n, (q.X - 1) / HD + Math.sin(t * 2 + i * 1.7 + q.ph * 9) * .8, -(q.fy + 2 + (i + 1) * hh), c.width / HD, hh + .5); g.restore(); } } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    for (const q of this.gates) this.drawGate(P, g, q, t); g.restore(); L.dark(g, 1); g.save(); g.translate(-cx, -cy);
+    for (const q of lamps) if (!q.fy) { const c = fit(q.k).gr; g.globalAlpha = .75 + Math.sin(t * 2 + q.ph * 20) * .2; g.drawImage(c, (q.X - 1) / HD, (q.Y - 1) / HD, c.width / HD, c.height / HD); } g.globalAlpha = 1;
+    // everything that stands up, back to front
+    const Q = [], GL = [], put = (id, x, y, o) => { drawSprite(g, id, x, y, o); GL.push([id, x, y, o]); };
+    for (const e of this.ents) if (vis(e)) Q.push({ y: e.y, d: () => { shadow(g, e.x, e.y, e.bw + 1); const used = e.use && e.room.used[e.use] && e.use !== 'shop'; put(used && (e.k === 'chest' || e.k === 'goldchest') ? 'chestopen' : e.k, e.x, e.y, { frame: used ? 0 : fr / 2 + e.ph, dead: used }); } });
+    for (const e of this.foes) if (vis(e) && e.room.seen) Q.push({ y: e.y, d: () => { shadow(g, e.x, e.y, Math.min(24, sprite(e.id).w / 2.6)); const w = e.wind > 0; put(e.id, e.x + (w ? (fr % 2 ? 1 : -1) : 0), e.y, { left: e.left, frame: e.moving ? t * 12 + e.ph : t * 6 + e.ph, run: e.moving, flash: w && e.wind < .12 }); } });
+    for (const q of this.gates) if (!q.crack && q.hor) for (const y of [q.y + 5, q.y + q.h + 3]) Q.push({ y, d: () => { shadow(g, q.x + 8, y, 6); put(this.closed(q) ? 'post_on' : 'post_off', q.x + 8, y, {}); } }); else if (!q.crack) for (const x of [q.x + 1, q.x + q.w - 1]) Q.push({ y: q.y + 14, d: () => { shadow(g, x, q.y + 14, 6); put(this.closed(q) ? 'post_on' : 'post_off', x, q.y + 14, {}); } });
+    Q.push({ y: p.y, d: () => this.drawHero(g, P, p, t, put) }); for (const q of this.parts) if (q.gh) drawSprite(g, this.run.hero, q.x, q.y, { left: q.l, alpha: q.t / q.m * .5 }); Q.sort((a, b) => a.y - b.y).forEach(o => o.d()); g.restore(); L.dark(g, .26); g.save(); g.translate(-cx, -cy);
+    // light sources sit on top of the dark
+    for (const q of lamps) { const c = q.fy && fit(q.k).gr; if (!c) continue; g.globalAlpha = q.on; g.drawImage(c, (q.X - 1) / HD, (q.Y - 1) / HD, c.width / HD, c.height / HD); } g.globalAlpha = 1;
+    g.globalCompositeOperation = 'lighter'; for (const [id, x, y, o] of GL) if (!o.flash && !o.dead) drawSprite(g, id, x, y, { ...o, glow: 1, alpha: .55 * (o.alpha == null ? 1 : o.alpha) }); this.beams(P, g, t);
+    for (const b of this.bolts) { const a = Math.atan2(b.vy, b.vx), c = Math.cos(a), s = Math.sin(a); g.globalAlpha = .5; for (let i = 5; i >= 0; i--) P.r(b.x - c * i * 2 - 2, b.y - s * i * 2 - 2, 4, 4, i > 2 ? '#5a1a10' : '#8a3a14'); g.globalAlpha = 1; for (let i = 6; i >= 0; i--) P.r(b.x - c * i * 1.5 - .5, b.y - s * i * 1.5 - .5, i > 3 ? 1 : 1.5, i > 3 ? 1 : 1.5, i > 4 ? th.neon : i > 1 ? '#ffb23e' : '#fff6d8'); } g.globalCompositeOperation = 'source-over';
+    for (const q of this.parts) { if (q.gh || q.txt) continue; g.globalAlpha = Math.min(1, q.t / q.m * 1.6); P.r(q.x, q.y, q.s * .6, q.s * .6, q.c); g.globalAlpha = 1; }
+    g.restore(); L.haze(g, .085); this.weather(g, VW, VH, cx, cy, t); vignette(g, VW, VH, .62);
+    // markers stay bright
+    g.save(); g.translate(-cx, -cy);
+    for (const e of this.ents) if (e.use && vis(e) && !(e.room.used[e.use] && e.use !== 'shop')) { const y = e.y - sprite(e.k).h - 7 + Math.round(Math.sin(t * 4) * 2) / 2; P.r(e.x - 3.5, y - .5, 7, 5, C.ink).r(e.x - 2.5, y, 5, 1.5, '#ffb43c').r(e.x - 1.5, y + 1.5, 3, 1, '#ffb43c').r(e.x - .5, y + 2.5, 1, 1, '#ffb43c'); }
+    for (const e of this.foes) if (vis(e) && e.room.seen) { const w = e.wind > 0, h = sprite(e.id).h; if (e.st === 'alert' || w) pxText(g, '!', e.x, e.y - h - 9, w ? '#ff4254' : '#ffc23a'); else if (e.st === 'idle' && e.room === this.locked && !e.big) { const s = Math.floor(t * 2 + e.ph) % 3; for (let i = 0; i <= s; i++) P.r(e.x - 4 + i * 3.5, e.y - h - 4, 1.5, 1.5, '#9aa8b8'); } }
+    if (p.dcd > 0) P.r(p.x - 7, p.y + 3, 14, 2, C.ink).r(p.x - 6.5, p.y + 3.5, 13 * (1 - p.dcd / .85), 1, '#46e6f5'); for (const q of this.parts) if (q.txt) pxText(g, q.txt, q.x, q.y, q.c); g.restore();
   }
-  drawHero(g, P, p, t) {
-    shadow(g, p.x, p.y, 7); const up = Math.sin(p.aim) < -.5, mv = p.moving && p.dash <= 0, gun = () => {
-      const a = p.aim, k = p.kick || 0, gx = Math.round(p.x + (p.left ? -3 : 3) - Math.cos(a) * k * 3), gy = Math.round(p.y - 7 - Math.sin(a) * k * 2); g.save(); g.translate(gx, gy); g.rotate(a); if (p.left) g.scale(1, -1); const q = new Pen(g); const id = this.run.hero;
-      if (id === 'brickell') q.r(-3, -3, 13, 6, C.ink).r(-2, -2, 11, 4, C.yel).r(7, -1, 3, 2, C.n6).r(1, 1, 3, 4, C.n2); else if (id === 'ansel') q.r(-1, -3, 11, 4, C.ink).r(0, -2, 9, 2, C.n6).r(0, 0, 3, 4, C.pu).r(9, -2, 1, 2, C.cy); else q.r(-2, -3, 12, 5, C.ink).r(-1, -2, 10, 3, C.n5).r(4, 1, 2, 4, C.n3).r(8, -1, 2, 1, C.org).r(0, 1, 2, 3, C.n3); if (k > .6) q.r(10, -3, 4, 5, C.yel3).r(13, -2, 3, 3, C.white); g.restore(); P.b(gx - 2, gy - 1, 4, 4, C.ink, null, null, 0).r(gx - 1, gy, 2, 2, C.sk3); };
-    if (up) gun(); drawSprite(g, this.run.hero, p.x, p.y, { left: p.left, frame: mv ? p.run : t * 6, run: mv, alpha: p.safe > 0 && Math.floor(t * 14) % 2 && this.locked ? .5 : 1 }); if (!up) gun();
-    if (p.dcd > 0) { P.r(p.x - 7, p.y + 3, 14, 2, C.ink).r(p.x - 6, p.y + 3, 12 * (1 - p.dcd / .85), 1, C.cy); }
+  drawHero(g, P, p, t, put) {
+    shadow(g, p.x, p.y, 8); const id = this.run.hero, up = Math.sin(p.aim) < -.5, mv = p.moving && p.dash <= 0, gun = () => {
+      const a = p.aim, k = p.kick || 0, c = sprite('gun_' + id).fr(0, 0).r, gx = p.x + (p.left ? -3 : 3) - Math.cos(a) * k * 3, gy = p.y - 9 - Math.sin(a) * k * 2; g.save(); g.translate(gx, gy); g.rotate(a); if (p.left) g.scale(1, -1); g.drawImage(c, -4, -3, c.width / HD, c.height / HD); if (k > .55) { const q = new Pen(g), x = c.width / HD - 4; q.r(x, -3.5, 3, 6, '#ff9a3a').r(x, -2.5, 6, 4, '#ffd36a').r(x, -1.5, 8, 2, '#fff6d8'); } g.restore(); P.r(gx - 2, gy - 1.5, 4, 4, C.ink).r(gx - 1.5, gy - 1, 3, 3, '#262a36').r(gx - 1.5, gy - 1, 3, 1, '#41475a'); };
+    const o = { left: p.left, frame: mv ? p.run * 1.25 : t * 6, run: mv, alpha: p.safe > 0 && Math.floor(t * 14) % 2 && this.locked ? .5 : 1 }; if (up) gun(); put(id, p.x, p.y, o); if (!up) gun();
   }
+  /* hidden doors look like wall with a hairline crack */
   drawGate(P, g, q, t) {
-    const th = this.th, cl = this.closed(q); if (q.crack) { if (!q.open) { const n = q.hor ? 3 : 3; for (let i = 0; i < n; i++) { const x = q.x + (q.hor ? 0 : i * T), y = q.y + (q.hor ? i * T : 0); P.r(x, y, T, T, th.cap).r(x, y, T, 1, th.lip).r(x + 3, y + 5, 8, 1, th.face).r(x + 7, y + 6, 1, 6, th.face); } if (Math.floor(t * 1.3) % 3 === 0 && t % 1 < .25) { g.globalAlpha = .5; P.r(q.x, q.y, q.w, q.h, th.neon2); g.globalAlpha = 1; } } return; }
-    if (q.hor) { for (const y of [q.y - 2, q.y + q.h - 6]) P.b(q.x + 3, y, 10, 9, C.n3, C.n5, C.n2).r(q.x + 6, y + 3, 4, 3, cl ? C.red2 : C.grn); if (cl) for (let i = 0; i < 4; i++) { const w = Math.floor(t * 12 + i) % 3; P.r(q.x + 3 + i * 3, q.y + 4, 1, q.h - 8, i % 2 ? th.neon : C.white); g.globalAlpha = .35; P.r(q.x + 2 + i * 3 + w - 1, q.y + 4, 2, q.h - 8, th.neon); g.globalAlpha = 1; } }
-    else { for (const x of [q.x - 2, q.x + q.w - 7]) P.b(x, q.y + 2, 9, 12, C.n3, C.n5, C.n2).r(x + 3, q.y + 5, 3, 4, cl ? C.red2 : C.grn); if (cl) for (let i = 0; i < 4; i++) { P.r(q.x + 6, q.y + 2 + i * 3, q.w - 12, 1, i % 2 ? th.neon : C.white); g.globalAlpha = .35; P.r(q.x + 6, q.y + 2 + i * 3 + Math.floor(t * 12 + i) % 3 - 1, q.w - 12, 2, th.neon); g.globalAlpha = 1; } }
+    if (!q.crack || q.open) return; if (!q.cv) {
+      const S = HD * T, f = this.run.floor, w = q.w * HD, h = q.hor ? q.h * HD : 48, c = q.cv = newCanvas(w, h), k = c.getContext('2d'), im = k.createImageData(w, h), X0 = q.x * HD, Y0 = q.y * HD - (q.hor ? 0 : 16);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let [R, v] = q.hor ? roofPx(f, X0 + x, Y0 + y) : facePx(f, X0 + x, Y0 + y, X0 + x, y); if (q.hor) { if (x === 0 || x === w - 1) v = 5; else if (x === 1 || x === w - 2) v = .5; } else if (y < 2) v = 4.4; const m = q.hor ? w / 2 + Math.sin(y / 5) * 3 + (hash2(y >> 1, 3) - .5) * 5 : w / 2 + Math.sin(y / 5) * 4 + (hash2(y >> 1, 3) - .5) * 5; const d = Math.abs(x - m), e = q.hor ? Math.min(y, h - y) > 12 : y > 5; if (e && d < 1.2) v = 0; else if (e && d < 2.4) v += 1.1; v += BAY[(y & 3) * 4 + (x & 3)] * .5; const u = R[clamp(Math.floor(v), 0, 5)], i = (y * w + x) * 4; im.data[i] = u[0]; im.data[i + 1] = u[1]; im.data[i + 2] = u[2]; im.data[i + 3] = 255; } k.putImageData(im, 0, 0);
+    }
+    g.drawImage(q.cv, q.x, q.y - (q.hor ? 0 : 8), q.cv.width / HD, q.cv.height / HD); if (Math.floor(t * 1.3) % 3 === 0 && t % 1 < .25) { g.globalAlpha = .22; P.r(q.x, q.y, q.w, q.h, this.th.neon2); g.globalAlpha = 1; }
+  }
+  beams(P, g, t) {
+    for (const q of this.gates) { if (q.crack || !this.closed(q)) continue; for (let i = 0; i < 4; i++) { const w = Math.sin(t * 30 + i * 2) * .5, f = .7 + hash2(Math.floor(t * 20), i) * .3; if (q.hor) { const x = q.x + 3 + i * 3; g.globalAlpha = .28 * f; P.r(x - 1.5 + w, q.y + 2, 4, q.h - 6, '#a80f24'); g.globalAlpha = f; P.r(x + w, q.y + 2, 1, q.h - 6, '#ff3b52'); P.r(x + w, q.y + 2, .5, q.h - 6, '#ffc2c9'); } else { const y = q.y - 2 + i * 4; g.globalAlpha = .28 * f; P.r(q.x + 6, y - 1.5 + w, q.w - 12, 4, '#a80f24'); g.globalAlpha = f; P.r(q.x + 6, y + w, q.w - 12, 1, '#ff3b52'); P.r(q.x + 6, y + w, q.w - 12, .5, '#ffc2c9'); } } g.globalAlpha = 1; }
   }
   weather(g, VW, VH, cx, cy, t) {
-    const P = new Pen(g), f = this.run.floor; g.globalAlpha = f === 1 ? .35 : .7;
-    for (let i = 0; i < (f === 1 ? 46 : 26); i++) { const a = hash2(i, 9), b = hash2(i, 77); if (f === 1) { const x = ((a * VW * 1.3 - cx * .2 - t * 40) % VW + VW) % VW, y = ((b * VH + t * (230 + a * 120) - cy) % VH + VH) % VH; P.r(x, y, 1, 5, '#a8e6ff').p(x - 1, y + 5, '#a8e6ff'); } else if (f === 2) { const x = ((a * VW - cx * .6 + Math.sin(t * 2 + i) * 6) % VW + VW) % VW, y = ((b * VH - t * (16 + a * 24) - cy) % VH + VH) % VH; P.r(x, y, a > .7 ? 2 : 1, 1, a > .5 ? C.org : C.yel); } else { const x = ((a * VW - cx * .8 + t * 4) % VW + VW) % VW, y = ((b * VH + t * (6 + a * 8) - cy * .8) % VH + VH) % VH; if (Math.sin(t * 3 + i * 2) > .2) P.p(x, y, C.yel); } } g.globalAlpha = 1;
+    const P = new Pen(g), f = this.run.floor, th = this.th, md = (v, m) => ((v % m) + m) % m; drawFog(g, VW, VH, cx, cy, t, th.fog, th.fogA);
+    if (f === 1) { for (let i = 0; i < 90; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW * 1.3 - cx * (1 + a * .2) - t * 60, VW + 10), y = md(b * VH + t * (300 + a * 160) - cy, VH + 12) - 8, l = 5 + a * 5; g.globalAlpha = .1 + a * .2; P.r(x, y, .5, l, '#a8cfe0').r(x - .5, y + l, .5, 2, '#a8cfe0'); } for (let i = 0; i < 26; i++) { const k = Math.floor(t * 3 + i / 26 * 3), u = (t * 3 + i / 26 * 3) % 1, wx = Math.floor((hash2(i, k) * VW + cx)), wy = Math.floor(hash2(i + 50, k) * VH + cy); if (this.tile(Math.floor(wx / T), Math.floor(wy / T)) !== 1) continue; g.globalAlpha = .4 * (1 - u); const r = 1 + u * 2.5; P.r(wx - cx - r, wy - cy, r * .7, .5, '#9ecbe0').r(wx - cx + r * .4, wy - cy, r * .7, .5, '#9ecbe0'); if (u < .3) P.r(wx - cx, wy - cy - 2, .5, 1.5, '#cfe9f5'); } }
+    else if (f === 2) for (let i = 0; i < 46; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW - cx * .9 + Math.sin(t * 2 + i) * 7, VW), y = md(b * VH - t * (14 + a * 30) - cy * .9, VH), h = Math.sin(t * 6 + i * 3); g.globalAlpha = .35 + h * .3; P.r(x, y, a > .8 ? 1.5 : 1, a > .8 ? 1.5 : 1, a > .5 ? '#ff7a22' : '#ffb43c'); }
+    else for (let i = 0; i < 40; i++) { const a = hash2(i, 9), b = hash2(i, 77), x = md(a * VW - cx * .9 + t * 5, VW), y = md(b * VH + t * (5 + a * 9) - cy * .9, VH); g.globalAlpha = .12 + .22 * Math.max(0, Math.sin(t * 2 + i * 2)); P.r(x, y, 1, 1, i % 4 ? '#8d86a6' : '#d9a441'); } g.globalAlpha = 1;
   }
   minimap(cv, big) {
     const s = big ? 22 : 11, hs = big ? 15 : 8, g = cv.getContext('2d'); cv.width = GW * s + 4; cv.height = GH * hs + 4; const P = new Pen(g, 2, 2), w = s - (big ? 6 : 3), h = hs - (big ? 5 : 3), th = this.th, shown = r => r.seen || (r.type !== 'secret' && r.links.some(j => this.rooms[j].seen && this.rooms[j].type !== 'secret')) || this.run.mapped === this.run.floor;

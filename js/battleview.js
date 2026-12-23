@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 const ease = { out: t => 1 - (1 - t) ** 3, in: t => t * t * t, back: t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2, lin: t => t };
 
-function diceChip(kind, str, range, cls = '') { const ic = kind === 'clash' ? icon('clash', C.cy3) : kind === 'blk' ? icon('blk', C.white) : icon('dmg', C.ink); return `<span class="dc ${kind} ${cls}">${ic}<b>${str}</b>${range ? `<em>${range}</em>` : ''}</span>`; }
+function diceChip(kind, str, range, cls = '') { const ic = kind === 'clash' ? icon('clash', C.cy3) : kind === 'blk' ? icon('blk', '#8db8ff') : icon('dmg', '#ff9a52'); return `<span class="dc ${kind} ${cls}">${ic}<b>${str}</b>${range ? `<em>${range}</em>` : ''}</span>`; }
 /* one card as HTML; live = battle, to show current modifiers */
 function cardHTML(card, live) {
   const d = cardDef(card), R = ['Starter', 'Common', 'Uncommon', 'Rare'][d.ra]; let cl = '', pw = '';
@@ -142,7 +142,7 @@ class BattleView {
   async W(ms) { const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); while (performance.now() - t0 < d && !this.skip) await new Promise(r => requestAnimationFrame(r)); }
   async tw(o, to, ms, e = ease.out) { const from = {}; for (const k in to) from[k] = o[k]; const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); for (;;) { const t = this.skip ? 1 : Math.min(1, (performance.now() - t0) / d); for (const k in to) o[k] = lerp(from[k], to[k], e(t)); if (t >= 1) break; await new Promise(r => requestAnimationFrame(r)); } }
   act(e) { return e === this.b.p || e === 'p' ? this.h : this.f[e.uid]; }
-  top(a) { return this.gy - (a === this.h ? 26 : sprite(a.e.id).h); }
+  top(a) { return this.gy - (a === this.h ? 30 : sprite(a.e.id).h); }
   pop(a, t, c, sc = 2, dy = 0) { this.pops.push({ x: a.x + (Math.random() * 8 - 4), y: this.top(a) + 4 + dy, t: 0, m: .95, s: t, c, sc }); }
   spark(x, y, cols, n = 12, sp = 90) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); this.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, t: .3 + Math.random() * .3, c: cols[i % cols.length] }); } }
   say(t, col, ms = 700) { this.banner = { t, col, t0: this.t, ms: ms / 1000 }; }
@@ -217,23 +217,31 @@ class BattleView {
 
   draw(g, dt) {
     this.t += dt; const VW = this.VW, VH = this.VH, t = this.t, P = new Pen(g), sh = this.g.opt.shake ? this.shake : 0; this.shake = Math.max(0, this.shake - dt * 26); this.dim = lerp(this.dim, this.dimT, 1 - Math.pow(.0001, dt)); this.flash = Math.abs(this.flash) < .01 ? 0 : this.flash * Math.pow(.0005, dt);
-    g.save(); g.translate(Math.round((Math.random() - .5) * sh), Math.round((Math.random() - .5) * sh)); g.drawImage(this.bg, 0, 0); this.weather(g, P, t);
+    g.save(); g.translate(Math.round((Math.random() - .5) * sh), Math.round((Math.random() - .5) * sh)); g.drawImage(this.bg, 0, 0, VW, VH); this.back(g, P, t);
     const who = [this.h, ...this.f].sort((a, b) => (a.lead | 0) - (b.lead | 0)); let dimmed = false; const dimNow = () => { if (this.dim > .02) { g.globalAlpha = this.dim; g.fillStyle = C.ink; g.fillRect(-9, -9, VW + 18, VH + 18); g.globalAlpha = 1; } dimmed = true; };
     for (const a of who) {
       if (a.lead && !dimmed) dimNow(); if (a.a <= 0) continue; a.fl = Math.max(0, a.fl - dt); a.sh = Math.max(0, (a.sh || 0) - dt); const id = a === this.h ? this.g.run.hero : a.e.id, s = sprite(id), x = Math.round(a.x), y = this.gy + Math.round(a.oy);
-      shadow(g, x, this.gy + 1, s.w / 2.6); drawSprite(g, id, x, y, { left: a.face, frame: t * 5 + (a === this.h ? 0 : a.e.uid * 1.3), flash: a.fl > 0, alpha: a.a, sy: a.sq });
+      shadow(g, x, this.gy + 1, s.w / 2.6); if (a.a > .9) { g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; g.globalAlpha = .2; g.drawImage(lightDisc(a === this.h ? '#7fb8d0' : FOE_GLOW[id] || '#ffffff'), x - s.w * .9, this.gy - 5, s.w * 1.8, 14); g.globalAlpha = 1; g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over'; } const so = { left: a.face, frame: t * 5 + (a === this.h ? 0 : a.e.uid * 1.3), flash: a.fl > 0, alpha: a.a, sy: a.sq }; drawSprite(g, id, x, y, so); if (!so.flash) { g.globalCompositeOperation = 'lighter'; drawSprite(g, id, x, y, { ...so, glow: 1, alpha: a.a * (.45 + Math.sin(t * 5 + x) * .1) }); g.globalCompositeOperation = 'source-over'; }
       const bl = a === this.h ? this.b.p.block : a.e.block; if (bl > 0 || a.sh > 0) { g.globalAlpha = a.sh > 0 ? .75 : .32; const w = Math.round(s.w / 2) + 4, H = s.h + 2, d = a.face ? -1 : 1; for (let i = 0; i < H; i += 1) { const k = Math.round(Math.sin(i / H * Math.PI) * 4); P.r(x + d * (w - 3 + k), y - H + i, 2, 1, i % 4 ? C.bl : C.cy3); } g.globalAlpha = 1; }
       if (a !== this.h && a.e.phase === 2 && Math.random() < .25) this.sparks.push({ x: x + (Math.random() - .5) * s.w * .7, y: y - Math.random() * s.h, vx: 0, vy: -26, t: .5, c: C.red3 });
     }
     if (!dimmed && this.dim > .02) dimNow();
     if (this.arm && this.drag && this.mx != null) { const k = this.g.px, r = this.root.getBoundingClientRect(), n = this.cards.get(this.arm), q = n && n.getBoundingClientRect(); if (q) { const x0 = (q.left + q.width / 2 - r.left) / k, y0 = (q.top - r.top) / k, x1 = (this.mx - r.left) / k, y1 = (this.my - r.top) / k, cx = x0, cy = Math.min(y0, y1) - 24, col = this.aim ? C.yel : C.n6; for (let i = 0; i <= 14; i++) { const u = i / 14, X = (1 - u) ** 2 * x0 + 2 * (1 - u) * u * cx + u * u * x1, Y = (1 - u) ** 2 * y0 + 2 * (1 - u) * u * cy + u * u * y1, z = i === 14 ? 5 : 3; P.r(X - z / 2 - 1, Y - z / 2 - 1, z + 2, z + 2, C.ink).r(X - z / 2, Y - z / 2, z, z, (i + Math.floor(t * 12)) % 3 ? col : C.white); } } }
     for (const s of this.sparks) { s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 160 * dt; P.r(s.x, s.y, s.t > .3 ? 2 : 1, s.t > .3 ? 2 : 1, s.c); } this.sparks = this.sparks.filter(s => s.t > 0);
-    const now = performance.now(); for (const d of this.dice) { if (!d.set) { const f = Math.floor((now - d.t0) / 50); if (f !== d.f) { d.f = f; d.rv = 1 + Math.floor(Math.random() * d.n); if (Math.random() < .3) SFX.play('tick'); } drawDie(g, d.n, d.rv, d.x + Math.sin(now / 40 + d.x) * 1.5, d.y - Math.abs(Math.sin(now / 90 + d.x)) * 7, { ...d, turn: f % 2 ? 1 : 0 }); } else drawDie(g, d.n, d.v, d.x, d.y, d); }
+    const now = performance.now(); for (const d of this.dice) { if (!d.set) { const f = Math.floor((now - d.t0) / 50); if (f !== d.f) { d.f = f; d.rv = 1 + Math.floor(Math.random() * d.n); if (Math.random() < .3) SFX.play('tick'); } drawDie(g, d.n, d.rv, d.x + Math.sin(now / 40 + d.x) * 1.5, d.y - Math.abs(Math.sin(now / 90 + d.x)) * 7, { ...d, turn: 1 + f % 7 }); } else drawDie(g, d.n, d.v, d.x, d.y, d); }
     for (const b of this.big) { pxText(g, b.s, b.x, b.y, b.c, b.sc); if (b.m) pxText(g, (b.m > 0 ? '+' : '') + b.m, b.x + txtW(b.s, b.sc) / 2 + 4, b.y + (b.sc > 2 ? 9 : 4), C.n6, 1, 0); }
     for (const p of this.pops) { p.t += dt; const u = p.t / p.m; g.globalAlpha = u > .75 ? (1 - u) * 4 : 1; pxText(g, p.s, clamp(p.x, txtW(p.s, p.sc) / 2 + 2, VW - txtW(p.s, p.sc) / 2 - 2), p.y - ease.out(Math.min(1, u * 1.6)) * 16, p.c, p.sc); g.globalAlpha = 1; } this.pops = this.pops.filter(p => p.t < p.m);
     if (this.banner) { const u = (t - this.banner.t0) / this.banner.ms; if (u >= 1) this.banner = null; else { const s = String(this.banner.t).replace(/[^A-Za-z0-9 !+?-]/g, ' '), sc = txtW(s, 3) < VW - 20 ? 3 : txtW(s, 2) < VW - 12 ? 2 : 1, y = Math.round(this.por ? VH * .13 : VH * .2), a = u < .12 ? u / .12 : u > .85 ? (1 - u) / .15 : 1; g.globalAlpha = a * .8; P.r(0, y - 7 * sc / 2 - 5, VW, 7 * sc + 10, C.ink).r(0, y - 7 * sc / 2 - 5, VW, 1, this.banner.col).r(0, y + 7 * sc / 2 + 4, VW, 1, this.banner.col); g.globalAlpha = a; pxText(g, s, VW / 2, y - 7 * sc / 2, this.banner.col, sc); g.globalAlpha = 1; } }
     if (this.flash) { g.globalAlpha = Math.min(.7, Math.abs(this.flash) * 3); g.fillStyle = this.flash > 0 ? C.white : C.red2; g.fillRect(-9, -9, VW + 18, VH + 18); g.globalAlpha = 1; }
     g.restore();
   }
-  weather(g, P, t) { const VW = this.VW, H = this.gy + 20; if (this.floor === 1) { g.globalAlpha = .3; for (let i = 0; i < 26; i++) { const x = (hash2(i, 3) * VW * 1.2 - t * 30 + VW * 9) % VW, y = (hash2(i, 5) * H + t * (170 + i * 4)) % H; P.r(x, y, 1, 5, '#a8e6ff'); } g.globalAlpha = 1; } else for (let i = 0; i < 16; i++) { const x = (hash2(i, 3) * VW + Math.sin(t + i) * 6 + VW) % VW, y = this.floor === 2 ? (hash2(i, 5) * H - t * (12 + i) + H * 99) % H : (hash2(i, 5) * H + t * (5 + i / 2)) % H; if (this.floor === 2 || Math.sin(t * 3 + i * 2) > 0) P.p(x, y, i % 3 ? C.org3 : C.yel); } }
+  /* the living parts of the street: signs, fires, rain, smog */
+  back(g, P, t) {
+    const VW = this.VW, H = this.gy + 24, f = this.floor, bg = this.bg; for (const q of bg.lamps) { const c = fit(q.k).gr; if (!c) continue; g.globalAlpha = flick(t, q.ph); g.drawImage(c, q.x / HD, q.y / HD, c.width / HD, c.height / HD); }
+    g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true; for (const [x, y] of bg.fires || []) { g.globalAlpha = .22 + hash2(Math.floor(t * 9), x | 0) * .14; g.drawImage(lightDisc('#ff6a1e'), x / HD - 40, y / HD - 30, 80, 60); }
+    if (f !== 2) { const bx = VW * (.5 + Math.sin(t * .23) * .5), a = Math.sin(t * .31) * .3; g.globalAlpha = .055; g.fillStyle = THEME[f].spot; g.beginPath(); g.moveTo(bx, -4); g.lineTo(bx + Math.sin(a - .1) * 200, 200); g.lineTo(bx + Math.sin(a + .1) * 200, 200); g.fill(); } g.globalAlpha = 1; g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over';
+    drawFog(g, VW, H + 6, t * 5, 0, t, THEME[f].fog, .13);
+    if (f === 1) for (let i = 0; i < 64; i++) { const a = hash2(i, 3), x = (a * VW * 1.2 - t * 50 + VW * 90) % VW, y = (hash2(i, 5) * H + t * (280 + i * 3)) % H; g.globalAlpha = .1 + a * .2; P.r(x, y, .5, 5 + a * 5, '#a8cfe0'); }
+    else for (let i = 0; i < 34; i++) { const a = hash2(i, 3), x = (a * VW + Math.sin(t + i) * 7 + VW) % VW, y = f === 2 ? (hash2(i, 5) * H - t * (14 + i) + H * 99) % H : (hash2(i, 5) * H + t * (4 + i / 4)) % H; g.globalAlpha = f === 2 ? .5 + Math.sin(t * 6 + i * 3) * .4 : .1 + .22 * Math.max(0, Math.sin(t * 2 + i * 2)); P.r(x, y, i % 5 ? .5 : 1, i % 5 ? .5 : 1, f === 2 ? (i % 3 ? '#ff8a2e' : '#ffd05a') : i % 3 ? '#8d86a6' : '#d9a441'); } g.globalAlpha = 1;
+  }
 }

@@ -67,9 +67,9 @@ class UI {
   }
   /* animated d20 check, resolves with the number rolled */
   async d20(dc, label) {
-    const p = this.open(`<h2>${label || 'Roll the d20'}</h2><canvas id="dv" width="38" height="38"></canvas><p class="dcheck">${dc ? 'Needs ' + dc + ' or more' : 'Every face means something'}</p><div class="row"><button class="btn big" id="ok" disabled>Continue</button></div>`, 'narrow center', 2), g = $('#dv').getContext('2d'), r = this.g.rng.int(1, 20); g.imageSmoothingEnabled = false;
-    const draw = (v, o) => { g.clearRect(0, 0, 38, 38); drawDie(g, 20, v, 19, 19, { sc: 2, ...o }); }; for (let i = 0; i < 16; i++) { draw(null, { turn: i % 2, col: C.cy }); pxText(g, 1 + Math.floor(Math.random() * 20), 19, 16, C.white); SFX.play('d20'); await sleep(40 + i * 5); }
-    const ok = !dc || r >= dc; draw(null, dc ? { col: ok ? C.grn : C.red2, hi: ok ? C.grn3 : C.red3, lo: ok ? C.grn1 : C.red1 } : { col: C.yel, hi: C.yel3, lo: C.yel1 }); pxText(g, r, 19, 13, C.white, 2); SFX.play(ok ? 'win' : 'lose'); $('.dcheck', p).textContent = dc ? `Rolled ${r}. ${ok ? 'Success' : 'Failed'}` : `Rolled ${r}`; $('.dcheck', p).classList.add(ok ? 'good' : 'bad');
+    const p = this.open(`<h2>${label || 'Roll the d20'}</h2><canvas id="dv" width="80" height="80"></canvas><p class="dcheck">${dc ? 'Needs ' + dc + ' or more' : 'Every face means something'}</p><div class="row"><button class="btn big" id="ok" disabled>Continue</button></div>`, 'narrow center', 2), g = $('#dv').getContext('2d'), r = this.g.rng.int(1, 20); g.imageSmoothingEnabled = false; g.scale(2, 2);
+    const draw = (v, o) => { g.clearRect(0, 0, 40, 40); drawDie(g, 20, v, 20, 20, { sc: 2, ...o }); }; for (let i = 0; i < 16; i++) { draw(null, { turn: i === 15 ? 0 : 1 + i % 7, col: '#5a6478' }); pxText(g, 1 + Math.floor(Math.random() * 20), 20.5, 17, C.white); SFX.play('d20'); await sleep(40 + i * 5); }
+    const ok = !dc || r >= dc; draw(null, dc ? { col: ok ? C.grn : C.red2, hi: ok ? C.grn3 : C.red3, lo: ok ? C.grn1 : C.red1 } : { col: C.yel, hi: C.yel3, lo: C.yel1 }); pxText(g, r, 20.5, 13, C.white, 2); SFX.play(ok ? 'win' : 'lose'); $('.dcheck', p).textContent = dc ? `Rolled ${r}. ${ok ? 'Success' : 'Failed'}` : `Rolled ${r}`; $('.dcheck', p).classList.add(ok ? 'good' : 'bad');
     const b = $('#ok', p); b.disabled = false; b.focus(); await new Promise(q => b.onclick = q); this.close(2); this.g.saveRng(); return r;
   }
 

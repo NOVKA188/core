@@ -184,9 +184,9 @@ const GROUPS = {
   3: { easy: [['valet', 'nurse'], ['golem'], ['choir']], norm: [['valet', 'auditor'], ['choir', 'valet'], ['golem', 'nurse'], ['auditor', 'auditor'], ['choir', 'nurse'], ['golem', 'valet']], elite: ['under'], boss: ['house'] },
 };
 const FLOORS = {
-  1: { n: 'Gutter Market', sub: 'Wet, crowded, friendly-dangerous' },
-  2: { n: 'The Kilnworks', sub: 'Hot, loud, and always behind quota' },
-  3: { n: 'The Count Room', sub: 'Clean, silent, hostile' },
+  1: { n: 'Gutter Market', sub: 'It rains on everyone who still owes' },
+  2: { n: 'The Kilnworks', sub: 'The furnaces run on missed payments' },
+  3: { n: 'The Count Room', sub: 'Nobody has ever won here' },
 };
 const STAKES = {
   low:  { n: 'Low stakes', t: 'Enemies have 20% less HP and roll −1 on clashes. Good for learning.', hp: 0.8, cl: -1 },

@@ -1,6 +1,6 @@
 # Loaded City
 
-A cyberpunk pixel art roguelike for the browser. You walk and shoot through a top-down city, and every fight turns into a card battle where both sides roll dice.
+A dark cyberpunk pixel art roguelike for the browser. You walk and shoot through a top-down city that belongs to the House, and every fight turns into a card battle where both sides roll dice.
 
 **Play:** https://novka188.github.io/core/
 
@@ -41,7 +41,10 @@ You can also open `index.html` straight from disk.
 | `js/battleview.js` | The battle screen and dice animation |
 | `js/world.js` | Floors, rooms, enemies on the map |
 | `js/events.js` | Strangers and terminals |
-| `js/sprites.js`, `js/art.js` | Pixel art, drawn in code |
+| `js/gfx.js` | The painter: sculpts shaded pixel sprites from simple shapes, plus the dice |
+| `js/sprites.js` | Heroes, enemies, bosses and props |
+| `js/scenery.js` | Floors, walls, neon signs, lighting, fog, battle backdrops and the title city |
+| `js/art.js` | Card pictures, implants, stims and small icons |
 | `js/audio.js` | Sound effects and music, made in code |
 | `js/ui.js`, `js/main.js`, `css/style.css` | Menus, input, saving, styling |
 

@@ -29,16 +29,17 @@ const SFX = {
   setMode(m) { if (this.mode !== m) { this.mode = m; this.step = 0; this.next = 0; } },
   setMusic(b) { this.music = b; if (this.mg) this.mg.gain.value = b ? .2 : 0; },
   tick() {
-    if (!this.ctx || !this.mode || !this.music || this.ctx.state !== 'running') return; const c = this.ctx, bat = this.mode === 'battle' || this.mode === 'boss', bpm = this.mode === 'boss' ? 134 : bat ? 122 : 94, st = 60 / bpm / 4;
+    if (!this.ctx || !this.mode || !this.music || this.ctx.state !== 'running') return; const c = this.ctx, bat = this.mode === 'battle' || this.mode === 'boss', bpm = this.mode === 'boss' ? 126 : bat ? 112 : 72, st = 60 / bpm / 4;
     if (!this.next || this.next < c.currentTime - .5) this.next = c.currentTime + .05;
     while (this.next < c.currentTime + .14) { this.seq(this.step++, this.next - c.currentTime, bat, st); this.next += st; }
   },
   seq(n, at, bat, st) {
     const M = m => 440 * Math.pow(2, (m - 69) / 12), bar = Math.floor(n / 16), s = n % 16, o = this.mg, boss = this.mode === 'boss';
-    const ch = (boss ? [[38, 62, 65, 69], [34, 58, 62, 65], [36, 60, 63, 67], [33, 57, 61, 64]] : bat ? [[33, 57, 60, 64], [29, 53, 57, 60], [38, 57, 62, 65], [28, 56, 59, 64]] : [[33, 57, 60, 64], [29, 53, 57, 60], [36, 55, 60, 64], [31, 55, 59, 62]])[bar % 4];
+    const ch = (boss ? [[38, 62, 65, 69], [34, 58, 62, 65], [36, 60, 63, 67], [33, 57, 61, 64]] : bat ? [[33, 57, 60, 64], [34, 58, 62, 65], [29, 53, 56, 60], [28, 56, 59, 64]] : [[33, 52, 57, 60], [33, 52, 57, 60], [34, 53, 58, 62], [32, 51, 56, 59]])[bar % 4];
     const bass = (m, l) => this.tone('sawtooth', M(m), M(m), l, .2, at, o);
     if (bat) { bass(ch[0] + ([0, 0, 12, 0][s % 4]), st * 900); if (s % 4 === 0) this.tone('sine', 150, 45, 120, .8, at, o); if (s % 8 === 4) this.noise('bandpass', 1800, 150, .5, at, o); if (s % 4 === 2) this.noise('highpass', 7000, 40, .2, at, o); if (bar % 8 >= 4 && [0, 3, 6, 10, 12, 14].includes(s)) { const mel = [2, 3, 1, 3, 2, 1][[0, 3, 6, 10, 12, 14].indexOf(s)]; this.tone('square', M(ch[mel] + 12), M(ch[mel] + 12), st * 1700, .09, at, o); } }
-    else { if (s % 2 === 0) bass(ch[0] + [0, 0, 12, 0][s / 2 % 4], st * 1700); if (s === 0 || s === 8) this.tone('sine', 140, 45, 130, .7, at, o); if (s === 4 || s === 12) this.noise('bandpass', 1500, 120, .3, at, o); if (s % 2 === 0) this.noise('highpass', 8000, 30, .1, at, o); if (bar % 16 >= 8) this.tone('square', M(ch[1 + (n % 3)] + 12), M(ch[1 + (n % 3)] + 12), st * 1200, .045, at, o); }
+    else { // out on the floor: a low drone, a slow heartbeat, metal dripping somewhere far off
+      if (s === 0) { this.tone('sawtooth', M(ch[0] - 12), M(ch[0] - 12), st * 16500, .13, at, o); this.tone('sawtooth', M(ch[0]) * 1.006, M(ch[0]) * .994, st * 16500, .08, at, o); } if (s === 0 || s === 3) this.tone('sine', 92, 36, 230, s ? .38 : .7, at, o); if (s === 8) this.noise('bandpass', 420, 420, .22, at, o); if (hash2(n, 7) > .86) this.noise('bandpass', 2600 + hash2(n, 9) * 3000, 60, .1, at, o); if (bar % 4 === 3 && s === 6) this.tone('triangle', M(ch[3] + 24), M(ch[3] + 23), st * 9000, .05, at, o); if (bar % 8 >= 4 && s % 8 === 2) this.tone('square', M(ch[1 + (n >> 3) % 3] + 12), M(ch[1 + (n >> 3) % 3] + 12), st * 2600, .022, at, o); }
     if (s === 0) for (let i = 1; i < 4; i++) { this.tone('sawtooth', M(ch[i]) * 1.003, M(ch[i]) * 1.003, st * 15000, .035, at, o); this.tone('triangle', M(ch[i]) * .997, M(ch[i]) * .997, st * 15000, .06, at, o); }
   },
 };
