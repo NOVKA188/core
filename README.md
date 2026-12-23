@@ -7,13 +7,13 @@ A dark cyberpunk pixel art roguelike for the browser. You walk and shoot through
 ## The rules in one minute
 
 - Every enemy shows its next move above its head: blue dice for the **clash**, orange dice for the **damage**, plus any effects.
-- Drop an Attack or Defence card on that move to clash. Both sides roll clash dice and the higher total wins.
-- The winner's card or attack goes through and the loser's is cancelled. A winning attack then rolls its damage dice.
-- Drop an Attack on the enemy itself for an **Open Shot**: it always hits for +2 damage, but the enemy still attacks you.
-- Winning clashes earns **SYNC**. Spend 2 to reroll a clash you lost or tied, or 3 to Overclock for extra Energy.
-- If every clash die lands on its top face, you **crit** and roll damage twice.
+- Drop an Attack or Defence card on that move to clash. Both sides roll all their clash dice, and the lower total loses its **rightmost die**. The dice it has left get +2. Keep rolling until one side has no dice.
+- The winner's card or attack goes through and the loser's is cancelled. A winning attack then rolls its damage dice, minus 25% for each clash die the winner lost on the way.
+- Everyone rolls **Speed** each turn. You can attack an enemy directly only if you are faster than it: that always hits for +2 damage, but the enemy still attacks you. Winning a clash slows that enemy by 3 for the turn.
+- Winning clashes earns **SYNC**. Spend 2 to reroll your last die when it is about to break, or 3 to Overclock for extra Energy, Aim-Assist and Haste.
+- If you win with every die you have left on its top face, you **crit** and roll damage twice.
 
-There are three heroes, three floors, three bosses, 42 cards, implants, stims, a shop, terminals and strangers with d20 checks. Runs save on their own.
+There are three heroes, three floors, three bosses, 46 cards, implants, stims, a shop, terminals and strangers with d20 checks. Runs save on their own.
 
 ## Controls
 
@@ -36,7 +36,7 @@ You can also open `index.html` straight from disk.
 
 | File | What is in it |
 |---|---|
-| `js/data.js` | Cards, enemies, implants, stims, bosses' table rules, difficulty |
+| `js/data.js` | The clash and Speed numbers (`RULE`), cards, enemies, implants, stims, bosses' table rules, difficulty |
 | `js/battle.js` | Clash rules, with no drawing code |
 | `js/battleview.js` | The battle screen and dice animation |
 | `js/world.js` | Floors, rooms, enemies on the map |
@@ -58,7 +58,7 @@ node tools/test.js
 bash tools/sim-all.sh 120
 ```
 
-The first checks the data and that the odds shown match real rolls. The second plays full runs with a bot and prints win rates.
+The first checks the data and that the odds shown match real clashes. The second plays full runs with a bot and prints win rates.
 
 ## Fonts
 

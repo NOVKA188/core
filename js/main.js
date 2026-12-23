@@ -109,7 +109,7 @@ class Game {
   async sideFight(group, foeClash) { const ok = await this.fight(group, 'normal', null, foeClash); return ok; }
   async fight(group, how, room, foeClash = 0) {
     const r = this.run, type = room ? room.type : 'norm', boss = type === 'boss', hack = r.hack > 0; let b; if (hack) r.hack--; const hpMul = this.pendingHp || 1; this.pendingHp = 0;
-    await this.wipe(() => { b = this.battle = new Battle(r, { group, start: how, rng: new RNG(this.rng.int(1, 2e9)), io: (t, d) => this.bv.live && this.battle === b ? this.bv.on(t, d) : Promise.resolve(false), foeClash: foeClash - (hack ? 2 : 0), hpMul }); this.ui.coach(null); this.setScene('battle'); this.bv.open(b, r.floor); this.ui.hud(); SFX.setMode(boss ? 'boss' : 'battle'); });
+    await this.wipe(() => { b = this.battle = new Battle(r, { group, start: how, rng: new RNG(this.rng.int(1, 2e9)), io: (t, d) => this.bv.live && this.battle === b ? this.bv.on(t, d) : Promise.resolve(false), foeClash: foeClash - (hack ? 1 : 0), hpMul }); this.ui.coach(null); this.setScene('battle'); this.bv.open(b, r.floor); this.ui.hud(); SFX.setMode(boss ? 'boss' : 'battle'); });
     const end = new Promise(res => { const iv = setInterval(() => { if (this.battle !== b) { clearInterval(iv); res(null); } else if (b.over && !this.bv.ending) { clearInterval(iv); setTimeout(() => res(b.over), b.over === 'win' ? 1300 : 1200); } }, 60); }); b.busy = true; await b.begin(); b.busy = false; if (this.battle !== b) return false; await b.io('idle');
     const res = await end; if (!res || this.battle !== b) return false; r.hp = Math.max(0, b.p.hp); r.stats.clash += b.stats.clash; r.stats.win += b.stats.win; r.stats.dealt += b.stats.dealt; this.ui.coach(null);
     if (res === 'lose') { this.clearSave(); SFX.setMode(null); this.ui.end(false); return false; }
@@ -123,9 +123,9 @@ class Game {
   /* first-battle hints */
   tut(k, b) {
     const T1 = this.opt.tut; if (T1.done) return; const once = (id, h, next) => { if (T1[id]) return false; T1[id] = 1; this.saveOpt(); this.ui.coach(h, next); return true; };
-    if (k === 'idle' && b.turn === 1 && !T1.a) once('a', `The box above each enemy is its <b>next attack</b>. ${icon('clash', C.cy3)} blue dice are for the clash, ${icon('dmg', C.org)} orange dice are the damage.`, () => once('b', `${this.touch ? 'Drag' : 'Drag'} a card <b>onto that box</b> to clash. Higher roll wins: the winner acts and the loser’s action is cancelled. You see your exact odds before you let go.`));
-    if (k === 'win') once('w', `Clash won: its attack is gone and yours landed. You also earned ${icon('sync', C.cy)} <b>SYNC</b>, which buys rerolls and Overclock.`);
-    if (k === 'lose') once('l', 'You lost that clash, so its move went through at once. Defence cards are safer: even when they lose you keep half the Block.');
+    if (k === 'idle' && b.turn === 1 && !T1.a2) once('a2', `The box above each enemy is its <b>next attack</b>. ${icon('clash', C.cy3)} blue dice are for the clash, ${icon('dmg', C.org)} orange dice are the damage.`, () => once('b2', `Drag a card <b>onto that box</b> to clash. Each roll, the lower total loses its <b>rightmost die</b>. You keep rolling until one side has none left. The more dice the winner lost, the weaker its hit.`, () => once('s', `${icon('dash', C.cy3)} is <b>Speed</b>, rolled every turn. You can attack an enemy <b>directly</b> only if you are faster: look for the green ${icon('aim', '#a5f5b4')}. Winning a clash slows it by ${RULE.knock}.`)));
+    if (k === 'win') once('w2', `Clash won: its attack is gone and yours landed. You also earned ${icon('sync', C.cy)} <b>SYNC</b>, which can save your last die or buy Overclock.`);
+    if (k === 'lose') once('l2', 'You ran out of clash dice, so its move went through at once. Defence cards are safer: even when they lose you keep half the Block.');
   }
 }
 let game; const boot = () => { game = new Game(); window.game = game; };

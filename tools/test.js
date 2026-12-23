@@ -12,18 +12,40 @@ for (const id in CARDS) for (const up of [0, 1]) { const c = { id, up }, d = car
 for (const f in GROUPS) for (const k in GROUPS[f]) for (const g of GROUPS[f][k]) for (const id of [].concat(g)) assert(ENEMIES[id], id);
 for (const h in HEROES) { assert(RELICS[HEROES[h].relic]); HEROES[h].deck.forEach(id => assert(CARDS[id], id)); }
 
+// speed ranges are sane, and a stopped enemy can always be reached by someone slower than it was
+for (const h in HEROES) assert(HEROES[h].sp[0] <= HEROES[h].sp[1], h + ' speed'); for (const e in ENEMIES) assert(ENEMIES[e].sp && ENEMIES[e].sp[0] <= ENEMIES[e].sp[1], e + ' speed');
+const start = async (hero, g, io, seed = 99) => { const b = new Battle(mk(hero), { group: g, start: 'normal', rng: new RNG(seed), io }); await b.begin(); return b; };
+const card = (b, id) => { const c = { id }; b.hand.push(c); b.p.energy = 9; return c; };
+
 (async () => {
-  // the odds shown before a clash match what the dice then do
-  let worst = 0, pairs = 0;
-  for (const hero of Object.keys(HEROES)) for (const g of [['bruiser'], ['crane'], ['choir']]) {
-    let win = 0, tie = 0, n = 6000, shown = null;
+  // the odds and the expected penalty shown before a clash match what the dice then do
+  let worst = 0, off = 0, pairs = 0; const n = 4000;
+  const match = async (hero, g, id, prep) => {
+    let win = 0, keep = 0, take = 0, shown = null;
     for (let i = 0; i < n; i++) {
-      let res = null; const b = new Battle(mk(hero), { group: g, start: 'normal', rng: new RNG(99), io: async (t, d) => { if (t === 'clashRoll') res = d.res; return false; } }); await b.begin();
-      const c = b.hand.find(c => cardDef(c).cl && b.canPlay(c)), foe = b.foes[0], it = foe.intents.find(x => !b.tagged(x, 'locked')); if (!c || !it) { shown = null; break; }
-      shown = b.preview(c, foe, it); b.rng = new RNG(i * 7919 + 13); await b.play(c, { foe, intent: it }); if (res === 'win') win++; if (res === 'tie') tie++;
+      let r = null; const b = await start(hero, g, async (t, d) => { if (t === 'clashEnd') r = d; return false; }); prep && prep(b);
+      const c = card(b, id), foe = b.foes[0], it = foe.intents.find(x => !b.tagged(x, 'locked')); shown = b.preview(c, foe, it); b.rng = new RNG(i * 7919 + 13); await b.play(c, { foe, intent: it }); if (r.res === 'win') { win++; keep += r.mul; } else take += r.mul;
     }
-    if (!shown) continue; pairs++; worst = Math.max(worst, Math.abs(win / n - shown.win), Math.abs(tie / n - shown.tie));
+    pairs++; worst = Math.max(worst, Math.abs(win / n - shown.win)); assert(Math.abs(shown.win + shown.lose - 1) < 1e-6, 'odds do not add up'); if (win > 400) off = Math.max(off, Math.abs(keep / win - shown.keep)); if (n - win > 400) off = Math.max(off, Math.abs(take / (n - win) - shown.takeKeep));
+  };
+  for (const [hero, g, id, prep] of [['tavi', ['bruiser'], 'jab'], ['tavi', ['crane'], 'needle'], ['tavi', ['choir'], 'storm'], ['brickell', ['crane'], 'riot'], ['brickell', ['golem'], 'holdline', b => { b.foes[0].st.interest = 2; }], ['ansel', ['leech'], 'rail'], ['ansel', ['valet'], 'magnum', b => { b.p.st.aim = 2; }],
+    ['tavi', ['auditor'], 'drones'], ['tavi', ['house'], 'needle', b => { b.table = 'low'; }], ['brickell', ['valet'], 'duck', b => { b.p.st.corrupt = 2; b.foes[0].st.aim = 1; b.run.relics.push('knuckles', 'rail', 'temper'); }], ['ansel', ['house'], 'jab', b => { b.run.relics.push('tie'); }]]) await match(hero, g, id, prep);
+  assert(worst < .03, 'odds are off by ' + worst); assert(off < .03, 'penalty is off by ' + off);
+
+  // one die breaks per decided roll, always the loser's; the clash ends at zero; the winner's hit shrinks by what it lost
+  for (let i = 0; i < 3000; i++) {
+    let last = null, end = null, pow = null, block = 0, roll = 0; const b = await start('tavi', ['valet'], async (t, d) => {
+      if (t === 'clashRoll') { assert(!last || last.na === d.na && last.nb === d.nb, 'dice changed without a break'); assert.strictEqual(d.A.v.length, d.na); assert.strictEqual(d.B.v.length, d.nb); roll++; last = { na: d.na, nb: d.nb }; }
+      if (t === 'clashBreak') { const w = d.who === 'p'; assert.strictEqual(d.na, last.na - w); assert.strictEqual(d.nb, last.nb - !w); assert((d.A.total > d.B.total) === !w); last = { na: d.na, nb: d.nb }; }
+      if (t === 'clashEnd') { end = d; assert(!last.na !== !last.nb, 'both or neither side out of dice'); } if (t === 'powRoll') pow = d; return false; }, i + 1);
+    await b.play(card(b, 'needle'), { foe: b.foes[0], intent: b.foes[0].intents[0] }); assert(end && roll <= 40); if (end.res === 'win') { assert.strictEqual(end.mul, Math.max(.25, 1 - .25 * end.broke)); const raw = (pow.r.v.reduce((x, y) => x + y, 0) + pow.r.mod); assert.strictEqual(pow.r.total, Math.floor(raw * end.mul)); }
   }
-  assert(pairs >= 5, 'too few pairs compared'); assert(worst < .025, 'odds are off by ' + worst);
-  console.log(`ok: ${Object.keys(CARDS).length} cards, ${Object.keys(ENEMIES).length} enemies, shown odds within ${(worst * 100).toFixed(1)} points of 6,000 real rolls (${pairs} match-ups)`);
-})().catch(e => { console.error(e.message); process.exit(1); });
+
+  // speed: no direct attack unless you are strictly faster; clashing is always allowed; winning a clash slows the enemy
+  let ok = 0, no = 0; for (let i = 0; i < 400; i++) {
+    const b = await start('brickell', ['hound'], async () => false, i + 1), e = b.foes[0], c = card(b, 'jab'), fast = b.spd(b.p) > b.spd(e), hp = e.hp; assert.strictEqual(!!b.preview(c, e, null).slow, !fast);
+    const did = await b.play(c, { foe: e }); assert.strictEqual(did, fast); fast ? ok++ : no++; if (!fast) { assert.strictEqual(e.hp, hp); assert(b.hand.includes(c)); assert(await b.play(c, { foe: e, intent: e.intents[0] })); }
+  }
+  assert(ok > 40 && no > 40, 'speed never mattered'); { const b = await start('brickell', ['hound'], async () => false); b.p.spd = 4; b.foes[0].spd = 4; assert(!b.canOpen(b.foes[0]), 'a tie is not faster'); b.foes[0].knock = 1; assert(b.canOpen(b.foes[0])); }
+  console.log(`ok: ${Object.keys(CARDS).length} cards, ${Object.keys(ENEMIES).length} enemies. Shown odds within ${(worst * 100).toFixed(1)} points and shown penalty within ${(off * 100).toFixed(1)} points of ${n} real clashes (${pairs} match-ups). Breaking dice and speed rules hold.`);
+})().catch(e => { console.error(e.stack); process.exit(1); });
