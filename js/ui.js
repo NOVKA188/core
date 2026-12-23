@@ -17,7 +17,7 @@ class UI {
 
   hud() {
     const r = this.g.run, h = $('#hud'); if (!r) { h.hidden = true; return; } h.hidden = false; const b = this.g.battle, hp = b ? b.p.hp : r.hp, mx = b ? b.p.max : r.max;
-    $('#who').innerHTML = `<img alt="" src="${spriteURL(r.hero)}"><div><b>${HEROES[r.hero].n}</b><div class="hp"><i style="width:${hp / mx * 100}%"></i><b>${hp}/${mx}</b></div></div>`;
+    $('#who').innerHTML = `<img alt="" src="${faceURL(r.hero)}"><div><b>${HEROES[r.hero].n}</b><div class="hp"><i style="width:${hp / mx * 100}%"></i><b>${hp}/${mx}</b></div></div>`;
     $('#chits').innerHTML = icon('chit', C.yel) + r.chits; $('#relics').innerHTML = r.relics.map(x => this.relicHTML(x)).join(''); this.bindRelics($('#relics'));
     $('#stims').innerHTML = [0, 1, 2].map(i => r.stims[i] ? `<button class="stim" data-i="${i}"><img alt="${STIMS[r.stims[i]].n}" src="${stimURL(r.stims[i])}"></button>` : '<span class="stim nil"></span>').join('');
     $('#stims').querySelectorAll('button').forEach(n => { const s = STIMS[r.stims[n.dataset.i]]; n.onpointerenter = () => this.tip(n, `<b>${s.n}</b><p>${s.t}${s.field ? ' Click to use now.' : ' Use it in battle.'}</p>`); n.onpointerleave = () => this.tip(null); n.onclick = () => { if (b || !s.field) return this.tip(n, `<b>${s.n}</b><p>${s.t} Use it in battle.</p>`); r.stims.splice(+n.dataset.i, 1); this.g.heal(14); this.hud(); }; });

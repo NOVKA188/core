@@ -142,7 +142,7 @@ class BattleView {
   async W(ms) { const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); while (performance.now() - t0 < d && !this.skip) await new Promise(r => requestAnimationFrame(r)); }
   async tw(o, to, ms, e = ease.out) { const from = {}; for (const k in to) from[k] = o[k]; const t0 = performance.now(), d = ms * (this.g.opt.fast ? .5 : 1); for (;;) { const t = this.skip ? 1 : Math.min(1, (performance.now() - t0) / d); for (const k in to) o[k] = lerp(from[k], to[k], e(t)); if (t >= 1) break; await new Promise(r => requestAnimationFrame(r)); } }
   act(e) { return e === this.b.p || e === 'p' ? this.h : this.f[e.uid]; }
-  top(a) { return this.gy - (a === this.h ? 30 : sprite(a.e.id).h); }
+  top(a) { return this.gy - (a === this.h ? 32 : sprite(a.e.id).h); }
   pop(a, t, c, sc = 2, dy = 0) { this.pops.push({ x: a.x + (Math.random() * 8 - 4), y: this.top(a) + 4 + dy, t: 0, m: .95, s: t, c, sc }); }
   spark(x, y, cols, n = 12, sp = 90) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.3 + Math.random()); this.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, t: .3 + Math.random() * .3, c: cols[i % cols.length] }); } }
   say(t, col, ms = 700) { this.banner = { t, col, t0: this.t, ms: ms / 1000 }; }

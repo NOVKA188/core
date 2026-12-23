@@ -106,4 +106,7 @@ function stimURL(id) {
   (ICON[STIM_IC[id]] || ICON.heart).forEach((r, y) => [...r].forEach((c, x) => { if (c === 'X') d.g(8 + x, 15 + y, 1, 1, '#f4f6ff'); })); d.g(6, 10, 2, 2, '#ffffff'); return _rel[k] = crisp(glue(d.done({ ao: .3 })));
 }
 const _su = {};
+/* head-and-shoulders crop for the status bar */
+const HEAD_AT = { tavi: [9, 1], brickell: [4, 0], ansel: [6, 1] };
+function faceURL(id) { const k = 'face:' + id; if (_su[k]) return _su[k]; const f = sprite(id).fr(0, 0), [x, y] = HEAD_AT[id] || [0, 0], c = newCanvas(40, 40), g = c.getContext('2d'); g.fillStyle = '#1b2030'; g.fillRect(0, 0, 40, 40); g.drawImage(f.r, -x, -y); if (f.gr) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5; g.drawImage(f.gr, -x, -y); } return _su[k] = crisp(c); }
 function spriteURL(id, left) { const k = id + (left ? 1 : 0); if (_su[k]) return _su[k]; const f = sprite(id).fr(0, 0); return _su[k] = crisp(glue(left ? { r: f.l, gr: f.gl } : { r: f.r, gr: f.gr })); }

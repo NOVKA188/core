@@ -9,45 +9,73 @@ function leg(d, q, x, y, gy, side, m, boot, r = 3.2, o = {}) {
   d.box(Math.round(fx - r - .5), Math.round(fy - 5), Math.round(r * 2 + 4), 6, boot, { r: 2, b: 2, t: side ? -.6 : 0 }).k(Math.round(fx - r), Math.round(fy), Math.round(fx + r + 3), Math.round(fy), -1.6); if (o.trim) d.r(Math.round(fx - r + 1), Math.round(fy - 5), Math.round(r * 2), 1, o.trim, 3);
 }
 
+/* ---------- Faces ----------
+   Everyone with a face shares this one, placed pixel by pixel: a heavy black lash line over a pale iris,
+   soft flat skin, warm shadow under the fringe and a one-pixel nose. 18 x 16, looking right.
+   Skin: H h s S from deep shadow to light, b blush, n nose, m mouth, u lower lip.
+   Eyes: K lash, W V white, D I L iris dark to light, C glint, k soft lower lash, B brow. */
+const flat = c => [0, 0, 0, 0, 0, 0].map(() => hexRGB(c)), INK = flat('#0b0509');
+const SKIN = { pale: mat('3a1a22 b0644f dca083 f5cbb5 fddccc fff4ea'), brown: mat('1c0c10 4a2219 74402c a56645 bd7d58 dda67f'), tan: mat('241014 7a3f2c a9694a cd9169 e0ab82 f6d2ab'), doll: mat('2a2030 7d6c8c b3a3ba dccfdd efe6ee ffffff'), wax: mat('261a18 7a5f50 b09480 d8c2a6 ebdcc2 fff8e4'), mirror: mat('0a1a24 1d4a5c 3d7f92 6fb4c2 8fcdd8 d6f8fb'), ash: mat('1c1a28 5f5670 8f86a0 bdb4c4 d2cad4 f0eaee') };
+const FACE = {
+  cool: ['.HHHHHHHHHHHHHHHH.', 'HHhhhhhhhhhhhhhhHH', 'Hhhhhhsssssshhhhhh', 'hssssssssssssssssh', 'ssKKKKKssssKKKKsss', 'sKKKKKKKssKKKKKKss', 'KKWDDDDKsssKWDDDKs', 'KVWDCDIKsssKWDCIKs', 'ssWWILIVsSssWILVss', 'sskVLVkssSssskkkss', 'ssbbssssssnsssbbs.', 'ssssssssssssssssh.', '.sssssssmmmmssssh.', '..sssssssuusssh...', '...hssssssssshh...', '.....hhhhhhhh.....'],
+  shut: ['.HHHHHHHHHHHHHHHH.', 'HHhhhhhhhhhhhhhhHH', 'Hhhhhhsssssshhhhhh', 'hssssssssssssssssh', 'ssssssssssssssssss', 'ssssssssssssssssss', 'KsssssKssssKsssKss', 'sKKKKKKsssssKKKKss', 'ssKKKKsssSsssKKsss', 'sshhhhsssSsssshsss', 'ssbbssssssnsssbbs.', 'sssssssssmmmssssh.', '.ssssssssmmmssssh.', '..sssssssmmmssh...', '...hssssssssshh...', '.....hhhhhhhh.....'],
+};
+FACE.grin = FACE.cool.map((r, i) => ({ 11: 'sssssKKKKKKKKssssh', 12: '.ssssKWWKWWKKsssh.', 13: '..ssssKKKKKKsssh..' })[i] || r);
+/* the same eyes for the giants */
+const EYE_L = ['..KKKKKKK..', '.KKKKKKKKK.', 'KKKWDDDDKKK', 'K.WWDDDDDWK', '..WCCDDDIW.', '..WCCDDIIV.', '..VWIIILVV.', '...VLLLVk..', '....kkkk...'], EYE_R = ['.KKKKKK.', 'KKKKKKKK', 'KKWDDDKK', '.WDDDDDK', '.WCCDDI.', '.WCCDII.', '.VIIILV.', '..VLLV..', '...kkk..'];
+const EYE_XL = ['KK..............', 'KKKKK.......KKKK', '.KKKKKKKKKKKKKKK', '..KKKKKKKKKKKKK.', '..WWKDDDDDDKWW..', '..WWDCCDDDIDWW..', '..VWDCCDDIIDWV..', '..VVWIIIIILWV...', '...VVWLLLLVV....', '....kkVVVkk.....', '......kkk.......'];
+function stamp(d, map, x, y, o = {}) {
+  const sk = o.skin || SKIN.pale, ir = (o.iris || ['#2c3352', '#6a7aa8', '#c4d0ea']).map(flat), W = flat(o.white || '#fff8f2'), V = flat(o.shade || '#c9bcc6'), at = { H: [sk, 1], h: [sk, 2], s: [sk, 4], S: [sk, 5], n: [sk, 2], b: [flat(o.blush || '#f2b3a2'), 3], m: [flat(o.lip || '#9c4a48'), 3], u: [sk, 5], K: [INK, 3], k: [flat(o.under || '#a8706a'), 3], W: [W, 3], V: [V, 3], D: [ir[0], 3], I: [ir[1], 3], L: [ir[2], 3], C: [flat('#ffffff'), 3] };
+  map.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const q = at[r[o.flip ? r.length - 1 - i : i]]; if (q) d.r(x + i, y + j, 1, 1, q[0], q[1] + .45, { on: 0 }); } });
+}
+function face(d, x, y, o = {}) { stamp(d, o.map || FACE.cool, x, y, o); }
+/* steel plate and lens laid over the near eye; the lash line stays */
+const CYBORG = ['..PPPPp...', '.pPPPPPPp.', '.pKKKKKKp.', 'pKKKKKKKKp', 'PKdcccdKPp', 'PpKcCCcKPp', 'PpKcCCcKpx', '.PpdccdPpx', '.xpPPPPpx.', '..xppPpx..', '...xxxx...'];
+function lens(d, x, y, c = ['#0d5f7c', '#2fd0ee', '#efffff']) { CYBORG.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const k = r[i], X = x + i, Y = y + j; if (k === 'd' || k === 'c' || k === 'C') d.g(X, Y, 1, 1, c['dcC'.indexOf(k)]); else if (k !== '.') d.r(X, Y, 1, 1, k === 'K' ? INK : M.steel, { K: 3, P: 4.45, p: 3.4, x: 1.4 }[k], { on: 0 }); } }); }
+/* a lock of hair: a tapering stroke through three points with a hard highlight */
+function lock(d, m, x0, y0, x1, y1, x2, y2, r = 3, t = 0, hi = 1) { d.cap(x0, y0, x1, y1, r, r * .9, m, { t }).cap(x1, y1, x2, y2, r * .9, .5, m, { t, seam: 0 }); if (hi) d.k(Math.round(x0 - r * .3), Math.round(y0 + 1), Math.round(x1 - r * .3), Math.round(y1 - 1), 1.3 * hi); return d; }
+
 /* ---------- Heroes ---------- */
-defSprite('tavi', 50, 58, (d, q) => {
-  const b = q.b, wag = Math.round(Math.sin(q.f / 2 * Math.PI) * 1.5), run = q.run >= 0;
-  d.poly([10, 31 + b, 6, 43 - (run ? 5 : 0), 13, 45 - (run ? 3 : 0), 20, 38, 18, 31 + b], M.black, { t: .3 });            // coat tail
-  leg(d, q, 28, 42, 56, 1, M.denim, M.iron, 3.4); leg(d, q, 19, 42, 56, 0, M.denim, M.iron, 3.4, { trim: M.orange });
-  d.cap(33, 33 + b, 38, 38 + b, 2.6, 2.4, M.teal, { t: -.7 });                                    // far arm
-  d.box(12, 28 + b, 23, 17 - b, M.teal, { r: 5, b: 4, c: .5 });                                   // jacket
-  d.poly([13, 39, 34, 39, 36, 45, 30, 43, 24, 46, 18, 43, 12, 45], M.teal, { t: -.5 });
-  d.k(16, 35 + b, 20, 40, -1).k(31, 34 + b, 28, 40, -1.2).k(25, 31 + b, 25, 44, -1.8).k(26, 31 + b, 26, 44, .9);
-  d.r(28, 36 + b, 5, 3, M.black, 2).r(28, 36 + b, 5, 1, M.black, 4).g(29, 37 + b, 1, 1, '#ff3b4e');
-  d.l(14, 30 + b, 29, 41, M.black, 2.4, 2).l(14, 30 + b, 29, 41, M.black, 3.6, 1).r(20, 35 + b, 3, 3, M.brass, 3.5);  // strap
-  d.box(5, 30 + b, 10, 12, M.hazard, { r: 2, b: 2, t: -.4 }).wear(3, .14).k(5, 35 + b, 14, 35 + b, -2).r(8, 37 + b, 3, 3, M.black, 1.4);  // parcel
-  d.cap(14, 34 + b, 12, 40 + b, 3, 2.8, M.teal).ball(12.5, 42 + b, 2.6, 2.6, M.black, { t: .6 });
-  d.poly([11, 27 + b, 1, 28 + b + wag, 0, 33 + b + wag, 6, 32 + b, 10, 33 + b], M.mag, { t: -.2 }).k(3, 30 + b + wag, 9, 30 + b, -1).poly([10, 29 + b, 3, 35 + b - wag, 5, 39 + b - wag, 13, 33 + b], M.mag, { t: -.8 });  // scarf
-  d.box(10, 24 + b, 25, 8, M.mag, { r: 4, b: 4, c: .4, t: .3 }).k(14, 28 + b, 24, 30 + b, -1.1).k(22, 27 + b, 32, 28 + b, -1);
-  d.l(10, 12 + b, 8, 3 + b, M.iron, 3.4, 1, { on: 0 }).g(7, 1 + b, 2, 2, q.f % 2 ? '#ff5a4a' : '#a81f2c');                 // antenna
-  d.ball(23, 14 + b, 16.5, 13.6, M.orange); d.box(8, 13 + b, 30, 13, M.orange, { r: 6, b: 5, c: .5, seam: 0 }); d.wear(5, .05);   // helmet
-  d.poly([18, 1 + b, 25, 0 + b, 21, 13 + b, 20, 26 + b, 14, 26 + b, 15, 11 + b], M.bone, { b: 1, c: .1, t: .2, seam: 0, on: 1 }).wear(9, .1);
-  d.k(15, 5 + b, 14, 25 + b, -1.6).k(22, 3 + b, 20, 25 + b, -1.4).k(9, 19 + b, 13, 19 + b, -1.4).k(28, 3 + b, 33, 6 + b, -1.2);
-  d.poly([21, 10 + b, 37, 8 + b, 39, 12 + b, 39, 19 + b, 35, 24 + b, 23, 24 + b, 20, 20 + b], M.black, { b: 2, t: .8 });   // visor
-  d.poly([23, 12 + b, 36, 10 + b, 37, 19 + b, 34, 22 + b, 24, 22 + b, 22, 19 + b], M.glass, { b: 4, t: 0, c: .7, seam: 0 });
-  d.g(25, 14 + b, 3, 5, '#46e6f5').g(32, 13 + b, 3, 5, '#46e6f5').g(25, 14 + b, 2, 2, '#e4ffff').g(32, 13 + b, 2, 2, '#e4ffff').l(29, 11 + b, 31, 15 + b, M.glass, 4.6).l(31, 15 + b, 30, 19 + b, M.glass, 4.2).p(36, 12 + b, M.glass, 5);
-  d.ball(11.5, 16 + b, 4.4, 5.2, M.iron, { t: .5 }).ball(11.5, 16 + b, 2.2, 2.8, M.gun, { t: 1 }).r(26, 25 + b, 10, 2, M.iron, 3).k(29, 25 + b, 29, 26 + b, -1.8).k(32, 25 + b, 32, 26 + b, -1.8);
-}, { rim: '#2fb6c9' });
+M.navy = mat('060814 0b1130 121d49 1c2f6c 3156a6 86b4f4', .1);
+defSprite('tavi', 56, 63, (d, q) => {
+  const b = q.b, wag = Math.round(Math.sin(q.f / 2 * Math.PI) * 1.5), run = q.run >= 0, fl = run ? -4 : 0; d.dith = .06;
+  // hair and scarf streaming behind
+  d.poly([15, 9 + b, 7, 19 + b, 9, 22 + b, 4, 31 + b, 7, 32 + b, 1 + wag, 43 + b + fl, 8 + wag, 41 + b + fl, 6 + wag, 49 + b + fl, 14 + wag, 45 + b + fl, 17, 50 + b, 22, 40 + b, 24, 14 + b], M.navy, { b: 3, t: -.9 });
+  d.l(9, 25 + b, 5 + wag, 38 + b + fl, M.navy, 1).l(14, 26 + b, 10 + wag, 43 + b + fl, M.navy, 1).l(11, 23 + b, 7 + wag, 38 + b + fl, M.navy, 3.4).l(16, 30 + b, 14, 42 + b, M.navy, 3.2);
+  leg(d, q, 31, 47, 61, 1, M.black, M.iron, 3.3); leg(d, q, 23, 47, 61, 0, M.black, M.iron, 3.3, { trim: M.orange });
+  d.cap(36, 38 + b, 39, 43 + b, 2.5, 2.3, M.black, { t: .3 });                                     // far arm
+  d.poly([19, 34 + b, 36, 34 + b, 38, 45, 38, 51, 31, 49, 28, 52, 24, 49, 17, 51, 16, 44], M.black, { b: 4, c: .5, t: .9 });             // courier coat
+  d.gap(29, 37 + b, 29, 50).k(20, 40 + b, 23, 46, -1).k(36, 39 + b, 33, 46, -1).r(18, 47, 20, 1, M.orange, 3).r(31, 40 + b, 5, 3, M.gun, 2).g(32, 41 + b, 2, 1, '#46e6f5');
+  d.l(18, 36 + b, 33, 46, M.orange, 2.6, 2).r(24, 40 + b, 3, 3, M.brass, 3.5);                       // strap
+  d.box(8, 36 + b, 10, 12, M.hazard, { r: 2, b: 2, t: -.5 }).wear(3, .14).k(8, 41 + b, 17, 41 + b, -2).r(11, 43 + b, 3, 3, M.black, 1.4);   // parcel
+  d.cap(18, 39 + b, 16, 45 + b, 3, 2.8, M.black, { t: .9 }).r(14, 43 + b, 5, 1, M.orange, 3).ball(16.5, 47 + b, 2.6, 2.6, M.gun);
+  // head
+  d.poly([9, 22 + b, 9, 12 + b, 15, 4 + b, 25, 0 + b, 35, 1 + b, 42, 7 + b, 45, 17 + b, 43, 29 + b, 38, 34 + b, 16, 34 + b, 11, 30 + b], M.navy, { b: 5, t: -1.1 }); face(d, 21, 14 + b, { iris: ['#3a1f1a', '#b5652a', '#ffd08a'] }); lens(d, 20, 15 + b);
+  d.poly([17, 31 + b, 23, 32 + b, 30, 30 + b, 38, 30 + b, 41, 34 + b, 35, 37 + b, 22, 38 + b, 15, 35 + b, 5, 37 + b + wag, 1, 34 + b + wag, 8, 32 + b + wag], M.wine, { b: 2, t: .5 }).k(22, 35 + b, 36, 33 + b, -1.2).k(6, 35 + b + wag, 15, 33 + b, -1);           // scarf
+  // crown, fringe and side locks
+  d.poly([10, 24 + b, 9, 13 + b, 15, 4 + b, 25, 0 + b, 35, 1 + b, 42, 7 + b, 45, 17 + b, 43, 26 + b, 41, 17 + b, 38, 12 + b, 37, 17 + b, 34, 11 + b, 32, 16 + b, 30, 20 + b, 29, 13 + b, 25, 16 + b, 23, 12 + b, 19, 18 + b, 17, 27 + b, 14, 24 + b], M.navy, { b: 3, c: .35, t: -.1 });
+  lock(d, M.navy, 41, 15 + b, 42, 26 + b, 39, 38 + b, 2.2, -.2, 0); lock(d, M.navy, 18, 20 + b, 18, 29 + b, 21, 40 + b, 2.2, .1, 0);
+  for (const [x0, y0, x1, y1, t] of [[17, 9, 21, 5, 4.4], [18, 11, 24, 5, 4.4], [27, 3, 31, 3, 4.4], [29, 5, 35, 5, 4.4], [37, 7, 40, 10, 4.4], [20, 8, 22, 6, 5], [31, 4, 33, 4, 5], [42, 19, 42, 24, 4.4], [18, 24, 18, 28, 4.4], [12, 14, 13, 11, 3.4]]) d.l(x0, y0 + b, x1, y1 + b, M.navy, t);
+  for (const [x0, y0, x1, y1] of [[25, 2, 21, 12], [29, 1, 29, 11], [34, 3, 36, 12], [15, 8, 13, 20], [39, 8, 42, 16]]) d.l(x0, y0 + b, x1, y1 + b, M.navy, 1);
+  d.ball(13, 22 + b, 4, 5, M.iron, { t: .6 }).ball(13, 22 + b, 2.2, 3, M.black).g(12, 21 + b, 2, 3, '#2fd0ee').cap(11, 18 + b, 8, 9 + b, 1, .7, M.steel).g(7, 7 + b, 2, 2, q.f % 2 ? '#46e6f5' : '#14606e');       // ear unit
+}, { rim: '#2a62a8' });
+M.umber = mat('0c0608 1f0f12 3b1d1c 633226 995638 dd9a5e', .1);
 defSprite('brickell', 60, 60, (d, q) => {
   const b = q.b;
   leg(d, q, 31, 43, 58, 1, M.denim, M.black, 4.2); leg(d, q, 20, 43, 58, 0, M.denim, M.black, 4.2, { trim: M.steel });
-  d.cap(12, 32 + b, 8, 43 + b, 4.6, 3.8, M.hazard, { t: -.4 }).ball(8, 46 + b, 3.6, 3.4, M.tan).k(6, 47 + b, 10, 48 + b, -1);
+  d.cap(12, 32 + b, 8, 43 + b, 4.6, 3.8, M.hazard, { t: -.4 }).ball(8, 46 + b, 3.6, 3.4, SKIN.brown, { t: .6 }).k(6, 47 + b, 10, 48 + b, -1);
   d.poly([10, 27 + b, 37, 26 + b, 41, 36 + b, 40, 47, 33, 45, 25, 48, 17, 45, 9, 49, 8, 38 + b], M.hazard, { b: 5, c: .4 }).wear(4, .08);     // heavy coat
   d.poly([24, 28 + b, 34, 28 + b, 32, 47, 26, 47], M.black, { b: 2, t: .8 }).r(25, 39, 9, 3, M.iron, 3).r(28, 39, 3, 3, M.brass, 4).k(27, 32 + b, 32, 33 + b, .9).k(27, 35 + b, 32, 36 + b, .9);
   d.gap(23, 30 + b, 24, 46).k(35, 30 + b, 34, 45, -1.8).k(14, 38 + b, 19, 43, -1).k(12, 41, 16, 46, -1).r(11, 43, 12, 2, M.white, 3.6).r(35, 42, 5, 2, M.white, 3.6);
   d.k(13, 32 + b, 20, 33 + b, -1.2).r(14, 34 + b, 6, 4, M.black, 1.6).p(15, 35 + b, M.hazard, 4).p(18, 35 + b, M.hazard, 4).r(15, 37 + b, 4, 1, M.hazard, 4);
-  d.box(19, 22 + b, 14, 7, M.tan, { t: -1 });
-  d.ball(8, 8 + b, 6, 6, M.hair, { t: .3 }).k(5, 6 + b, 10, 11 + b, .9).k(5, 10 + b, 9, 13 + b, -1);          // head
-  d.ball(24, 13 + b, 14.5, 12.5, M.hair); d.box(15, 9 + b, 23, 17, M.tan, { r: 7, b: 5, c: .3, t: .55 });
-  d.poly([9, 12 + b, 13, 2 + b, 25, 0 + b, 36, 4 + b, 38, 10 + b, 30, 8 + b, 24, 11 + b, 19, 9 + b, 17, 17 + b, 12, 22 + b], M.hair, { b: 3, t: .5 }).k(16, 4 + b, 12, 14 + b, 1).k(24, 2 + b, 18, 8 + b, 1).k(31, 4 + b, 25, 9 + b, .9).k(20, 3 + b, 15, 12 + b, -1);
-  d.poly([11, 9 + b, 38, 8 + b, 38, 12 + b, 11, 13 + b], M.teal, { b: 1.5, t: .4 }).poly([10, 10 + b, 2, 13 + b, 3, 17 + b, 10, 14 + b], M.teal, { t: -.3 }).g(29, 9 + b, 4, 2, '#5ff0ff');
-  d.r(24, 14 + b, 6, 1, M.hair, .6).r(32, 14 + b, 5, 1, M.hair, .6).r(25, 16 + b, 4, 5, M.black, 0).r(33, 16 + b, 4, 5, M.black, 0).r(25, 16 + b, 2, 2, M.white, 5).r(33, 16 + b, 2, 2, M.white, 5).r(27, 19 + b, 2, 2, M.brass, 3).r(35, 19 + b, 2, 2, M.brass, 3);
-  d.r(29, 23 + b, 5, 1, M.wine, 1.4).l(21, 15 + b, 23, 21 + b, M.wine, 3).r(18, 20 + b, 3, 3, M.steel, 3).p(18, 20 + b, M.steel, 5);
+  d.dith = .06;
+  d.ball(8, 10 + b, 6.5, 6.5, M.umber, { t: .2 }).l(5, 7 + b, 9, 5 + b, M.umber, 4).l(4, 11 + b, 8, 15 + b, M.umber, 1).l(8, 9 + b, 12, 14 + b, M.umber, 1);          // bun
+  d.poly([9, 18 + b, 11, 7 + b, 18, 1 + b, 28, 0 + b, 37, 4 + b, 41, 13 + b, 40, 25 + b, 36, 29 + b, 16, 29 + b, 11, 26 + b], M.umber, { b: 5, t: -.9 }); face(d, 20, 12 + b, { skin: SKIN.brown, iris: ['#4a2a0c', '#c98a24', '#ffe08a'], blush: '#b5623f', lip: '#5a1f1c', under: '#5c2a1c' });
+  d.r(21, 24 + b, 4, 3, M.white, 4.4, { on: 0 }).r(22, 25 + b, 2, 1, M.white, 3);                                                       // plaster on the cheek
+  d.poly([9, 24 + b, 9, 11 + b, 15, 3 + b, 26, 0 + b, 36, 3 + b, 41, 11 + b, 41, 22 + b, 38, 14 + b, 36, 17 + b, 33, 12 + b, 28, 16 + b, 24, 13 + b, 20, 18 + b, 18, 28 + b, 13, 27 + b], M.umber, { b: 3, c: .35 });
+  for (const [x0, y0, x1, y1, t] of [[17, 5, 21, 3, 4.3], [25, 2, 30, 2, 4.3], [33, 4, 36, 6, 4.3], [13, 17, 14, 23, 3.6], [17, 19, 17, 25, 4.3], [40, 14, 40, 19, 3.8]]) d.l(x0, y0 + b, x1, y1 + b, M.umber, t); d.l(16, 15 + b, 15, 25 + b, M.umber, 1).l(24, 1 + b, 21, 6 + b, M.umber, 1).l(31, 2 + b, 32, 6 + b, M.umber, 1);
+  d.poly([10, 8 + b, 24, 6 + b, 40, 7 + b, 40, 11 + b, 25, 10 + b, 10, 13 + b], M.teal, { b: 1.5, t: .3 }).poly([10, 10 + b, 1, 14 + b, 3, 19 + b, 7, 15 + b, 10, 14 + b], M.teal, { t: -.3 }).g(31, 8 + b, 4, 2, '#5ff0ff');
+  d.ball(14.5, 21 + b, 2.2, 3, M.steel).p(14, 20 + b, M.steel, 5).dith = .22;
   d.cap(38, 32 + b, 45, 35 + b, 5.4, 5, M.gun).k(41, 29 + b, 40, 38 + b, -2).ball(37, 31 + b, 5.6, 5.6, M.hazard).rivets(35, 29 + b, 39, 33 + b);   // breaker arm
   d.box(42, 32 + b, 18, 19, M.gun, { r: 4, b: 4 }).wear(7, .08).box(41, 36 + b, 7, 12, M.steel, { r: 2, b: 2 }).box(49, 33 + b, 11, 5, M.steel, { r: 2, b: 2 }).box(49, 38 + b, 11, 5, M.steel, { r: 2, b: 2 }).box(49, 43 + b, 11, 5, M.steel, { r: 2, b: 2 });
   d.r(42, 39 + b, 4, 6, M.black, 0).g(43, 40 + b, 2, 4, q.f % 2 ? '#ff8a3a' : '#ff5a22').rivets(45, 34 + b, 47, 49 + b);
@@ -59,16 +87,17 @@ defSprite('ansel', 56, 62, (d, q) => {
   for (const [x, y, u, v] of [[15, 34, 12, 52], [21, 36, 19, 51], [32, 35, 33, 49]]) d.k(x, y + b, u + sw, v, -1.3).k(x + 1, y + b, u + 1 + sw, v, .7);
   d.poly([22, 32 + b, 31, 32 + b, 32, 50, 25, 50], M.black, { b: 2, t: .8 }).r(23, 39 + b, 9, 2, M.iron, 3).r(26, 39 + b, 3, 2, M.brass, 4).k(27, 34 + b, 28, 38 + b, .8);
   for (let i = 0; i < 3; i++) d.g(25 + i, 43 + i * 2, 2, 1, i % 2 ? '#1e8fa3' : '#33d6e6');
-  d.cap(35, 34 + b, 41, 37 + b, 3.4, 3, M.purple).ball(43, 37 + b, 2.6, 2.4, M.skin, { t: .3 }).p(45, 36 + b, M.skin, 5);
-  d.poly([12, 6 + b, 3, 9 + b, 1, 17 + b, 5, 21 + b, 8, 16 + b, 12, 16 + b], M.purple, { t: -.7 });                    // hood, with its tail hanging behind
-  d.poly([5, 23 + b, 6, 12 + b, 11, 4 + b, 19, 0 + b, 30, 0 + b, 37, 5 + b, 41, 13 + b, 40, 24 + b, 35, 31 + b, 24, 34 + b, 12, 32 + b], M.purple, { b: 8, c: .45 });
-  d.k(9, 9 + b, 8, 22 + b, -1).k(14, 4 + b, 10, 15 + b, .9).k(20, 2 + b, 13, 10 + b, -1).k(12, 26 + b, 19, 31 + b, -1.2).k(11, 24 + b, 17, 30 + b, .8).k(28, 2 + b, 20, 5 + b, .8);
-  d.poly([19, 10 + b, 27, 5 + b, 36, 7 + b, 39, 14 + b, 38, 24 + b, 33, 29 + b, 24, 29 + b, 18, 23 + b, 17, 15 + b], M.black, { b: 3, t: -.6 });
-  d.box(21, 11 + b, 17, 17, M.skin, { r: 7, b: 4, t: .35, c: .2 });                                    // face
-  d.poly([18, 12 + b, 25, 6 + b, 34, 7 + b, 38, 12 + b, 34, 11 + b, 32, 14 + b, 29, 11 + b, 26, 17 + b, 23, 21 + b, 21, 32 + b, 16, 27 + b, 17, 18 + b], M.white, { b: 3, t: .2 });   // white hair
-  d.k(20, 13 + b, 19, 26 + b, -1.3).k(25, 8 + b, 22, 18 + b, -1.1).k(31, 8 + b, 29, 12 + b, -1.2).k(22, 10 + b, 19, 16 + b, .6);
-  d.r(26, 17 + b, 3, 5, M.black, 0).r(26, 17 + b, 2, 2, M.white, 5).r(32, 15 + b, 6, 8, M.iron, 1.8).k(32, 15 + b, 37, 15 + b, 1.8).g(33, 17 + b, 3, 5, '#1fa7b8').g(34, 18 + b, 2, 3, '#c9fdff').r(29, 25 + b, 4, 1, M.wine, 2.2);
-  d.box(18, 29 + b, 20, 5, M.black, { r: 2, b: 2, t: .9 }).k(20, 31 + b, 36, 31 + b, -1);              // collar
+  d.cap(35, 34 + b, 41, 37 + b, 3.4, 3, M.purple).ball(43, 37 + b, 2.6, 2.4, SKIN.pale, { t: .8 });
+  d.dith = .08; d.poly([12, 6 + b, 3, 9 + b, 0, 18 + b, 5, 21 + b, 8, 17 + b, 12, 17 + b], M.purple, { t: -.7 });                    // hood, with its tail hanging behind
+  d.poly([4, 24 + b, 5, 12 + b, 11, 4 + b, 20, 0 + b, 31, 0 + b, 38, 4 + b, 43, 13 + b, 42, 26 + b, 36, 33 + b, 24, 35 + b, 11, 33 + b], M.purple, { b: 7, c: .4, t: -.4 });
+  d.k(9, 10 + b, 8, 24 + b, -1).k(14, 4 + b, 10, 16 + b, 1.2).k(20, 2 + b, 13, 11 + b, -1).k(28, 2 + b, 20, 5 + b, 1.2).l(17, 3 + b, 13, 8 + b, M.purple, 4.4).l(24, 1 + b, 29, 1 + b, M.purple, 4.4);
+  d.poly([16, 12 + b, 23, 5 + b, 34, 5 + b, 40, 12 + b, 40, 27 + b, 34, 32 + b, 22, 32 + b, 16, 26 + b], M.black, { b: 3, t: -1 });
+  face(d, 20, 13 + b, { iris: ['#4a2f6b', '#8f78c4', '#e0d4ff'], lip: '#8c4358' });
+  d.r(30, 17 + b, 7, 2, INK, 3).r(31, 19 + b, 6, 4, M.iron, 2, { on: 0 }).r(30, 23 + b, 6, 1, M.steel, 3.6).g(32, 19 + b, 3, 4, '#1fa7b8').g(32, 20 + b, 2, 2, '#e4ffff').r(36, 18 + b, 2, 6, M.steel, 3.8);          // the counting eye
+  d.poly([16, 27 + b, 15, 17 + b, 19, 9 + b, 27, 5 + b, 35, 6 + b, 40, 12 + b, 40, 17 + b, 37, 12 + b, 35, 16 + b, 32, 12 + b, 28, 17 + b, 26, 12 + b, 22, 18 + b, 20, 23 + b, 21, 34 + b, 17, 31 + b], M.white, { b: 2, c: .3, t: .4 });   // white hair
+  d.l(24, 8 + b, 20, 15 + b, M.white, 2).l(29, 7 + b, 28, 13 + b, M.white, 2).l(34, 8 + b, 35, 13 + b, M.white, 2).l(18, 17 + b, 18, 28 + b, M.white, 2.2).l(21, 9 + b, 18, 14 + b, M.white, 5).l(27, 7 + b, 25, 10 + b, M.white, 5).l(32, 7 + b, 32, 10 + b, M.white, 5);
+  lock(d, M.white, 38, 16 + b, 39, 24 + b, 37, 33 + b, 1.6, .1, 0);
+  d.box(18, 29 + b, 20, 6, M.black, { r: 2, b: 2, t: .9 }).k(20, 32 + b, 36, 32 + b, -1).dith = .22;              // collar
   d.poly([41, 24 + fl, 48, 20 + fl, 55, 24 + fl, 55, 32 + fl, 48, 36 + fl, 41, 32 + fl], M.bone, { b: 1, c: .3 }).poly([41, 24 + fl, 48, 20 + fl, 55, 24 + fl, 48, 28 + fl], M.bone, { b: 1, t: 1.4, seam: 0 }).poly([41, 25 + fl, 48, 28 + fl, 48, 36 + fl, 41, 32 + fl], M.bone, { b: 1, t: -1, seam: 0 });   // floating die
   d.g(47, 23 + fl, 3, 2, '#ff3355').g(43, 28 + fl, 2, 2, '#c81f42').g(45, 31 + fl, 2, 2, '#c81f42').g(51, 29 + fl, 2, 2, '#ff3355');
 }, { rim: '#c02c74' });
@@ -107,10 +136,11 @@ defSprite('fusekid', 44, 46, (d, q) => {
   d.cap(8, 16 + b, 6, 9 + b, 1.2, 1, M.bone).cap(6, 9 + b, 9, 5 + b, 1, .8, M.bone).g(8, 2 + b, 3, 3, on ? '#fff2a8' : '#ff9a2e').g(7, 0 + b, 1, 1, '#ff7a2e').g(12, 1 + (q.f & 1), 1, 1, '#ffd36a').g(11, 5 + b, 1, 1, '#ff7a2e');
   d.box(14, 25 + b, 17, 14 - b, M.mag, { r: 4, b: 4, t: -.5 }).k(22, 27 + b, 22, 37, -1.8).k(16, 32 + b, 20, 36, -1).r(24, 31 + b, 5, 3, M.black, 1.4).l(15, 26 + b, 28, 36, M.black, 3, 2);
   d.cap(28, 29 + b, 33, 33 + b, 2.8, 2.4, M.mag, { t: -.4 }).ball(35, 33 + b, 3, 3, M.black, { t: .8 }).ball(37, 30 + b, 3.6, 3.6, M.iron).g(37, 29 + b, 1, 1, on ? '#ff3a2e' : '#6d1018');
-  d.ball(24, 15 + b, 12.5, 11.5, M.bone, { t: -.3 }).box(13, 14 + b, 24, 11, M.bone, { r: 6, b: 4, t: -.3, seam: 0 });                           // stitched sack mask
-  d.k(14, 21 + b, 22, 24 + b, -1.3).k(18, 7 + b, 16, 17 + b, -1).k(27, 21 + b, 34, 21 + b, -2).k(28, 20 + b, 28, 22 + b, -2).k(31, 20 + b, 31, 22 + b, -2).k(34, 20 + b, 34, 22 + b, -2);
-  d.poly([12, 14 + b, 12, 7 + b, 17, 2 + b, 27, 0 + b, 35, 4 + b, 37, 9 + b, 28, 7 + b, 18, 10 + b], M.green, { b: 4 }).k(20, 2 + b, 17, 8 + b, -1.2).k(27, 1 + b, 26, 6 + b, -1.2).k(23, 2 + b, 21, 7 + b, .9);
-  d.r(12, 12 + b, 26, 3, M.black, 1.4).ball(26, 14 + b, 4.6, 4.6, M.brass).ball(26, 14 + b, 3, 3, M.glass).g(26, 13 + b, 2, 2, '#ffb23e').ball(35, 13 + b, 4, 4.6, M.brass).ball(35, 13 + b, 2.6, 3, M.glass).g(35, 12 + b, 2, 2, '#ffb23e');
+  d.dith = .08; d.poly([11, 20 + b, 12, 8 + b, 20, 3 + b, 30, 3 + b, 37, 9 + b, 38, 20 + b, 34, 26 + b, 15, 26 + b], M.orange, { b: 4, t: -1.2 }); face(d, 18, 11 + b, { map: FACE.grin, iris: ['#5a2408', '#d9742a', '#ffd36a'], under: '#8a5a50' });
+  d.r(20, 21 + b, 2, 1, flat('#8f7f86'), 3).r(20, 22 + b, 3, 1, flat('#8f7f86'), 3).r(33, 21 + b, 2, 1, flat('#8f7f86'), 3);                                                              // soot
+  d.poly([12, 20 + b, 12, 11 + b, 37, 9 + b, 38, 18 + b, 36, 13 + b, 33, 15 + b, 30, 11 + b, 27, 15 + b, 23, 11 + b, 19, 16 + b, 17, 24 + b], M.orange, { b: 2, c: .3 }).l(16, 14 + b, 15, 20 + b, M.orange, 1.4).l(27, 11 + b, 26, 14 + b, M.orange, 4.6);
+  d.poly([11, 13 + b, 11, 7 + b, 17, 2 + b, 27, 0 + b, 35, 3 + b, 39, 9 + b, 28, 9 + b, 18, 11 + b], M.green, { b: 4 }).k(20, 2 + b, 17, 8 + b, -1.2).k(27, 1 + b, 26, 6 + b, -1.2).k(23, 2 + b, 21, 7 + b, .9);
+  d.r(12, 8 + b, 27, 2, M.black, 1.4).ball(25, 7 + b, 4.4, 4.2, M.brass).ball(25, 7 + b, 2.8, 2.6, M.glass).g(25, 6 + b, 2, 2, '#ffb23e').ball(35, 6 + b, 3.8, 4.2, M.brass).ball(35, 6 + b, 2.4, 2.6, M.glass).g(35, 5 + b, 2, 2, '#ffb23e').dith = .22;     // goggles pushed up
 }, { rim: '#3d8f55' });
 defSprite('leech', 46, 54, (d, q) => {
   const s = [0, 1.5, 0, -1.5][q.f % 4], w = [0, .6, 1, .6][q.f % 4];
@@ -187,10 +217,11 @@ defSprite('valet', 58, 66, (d, q) => {
   d.box(12, 28 + b, 22, 20 - b, M.wine, { r: 5, b: 4, c: .5, t: .5 }).poly([20, 29 + b, 32, 29 + b, 30, 45, 23, 45], M.bone, { b: 2, t: -.4 }).k(26, 31 + b, 26, 44, -1).p(27, 34 + b, M.black, 0).p(27, 38 + b, M.black, 0).p(27, 42, M.black, 0).poly([22, 28 + b, 26, 30 + b, 31, 28 + b, 31, 33 + b, 26, 31 + b, 22, 33 + b], M.black, { b: 1, t: .6 });
   d.k(14, 33 + b, 17, 45, -1.1).p(16, 34 + b, M.brass, 5).p(16, 38 + b, M.brass, 5).l(13, 30 + b, 17, 30 + b, M.brass, 4);
   d.cap(13, 33 + b, 10, 42 + b, 3.2, 2.8, M.wine, { t: .4 }).ball(10, 45 + b, 2.8, 2.6, M.white);
-  d.box(19, 24 + b, 9, 6, M.iron).ball(24, 13 + b, 12.5, 12, M.bone, { t: .2 }).box(13, 12 + b, 24, 12, M.bone, { r: 7, b: 4, t: .1, seam: 0 });                 // cracked porcelain face
-  d.poly([11, 13 + b, 12, 5 + b, 19, 0 + b, 30, 0 + b, 37, 5 + b, 29, 5 + b, 20, 7 + b, 16, 16 + b], M.black, { b: 3, t: 1 }).k(16, 3 + b, 13, 10 + b, 1.4).k(24, 1 + b, 18, 5 + b, 1.4);
-  d.r(22, 12 + b, 5, 6, M.black, .3).r(31, 12 + b, 5, 6, M.black, .3).g(23, 13 + b, 3, 4, '#8b2fe0').g(32, 13 + b, 3, 4, '#8b2fe0').g(24, 14 + b, 1, 2, '#f0d4ff').g(33, 14 + b, 1, 2, '#f0d4ff');
-  d.k(28, 6 + b, 30, 9 + b, -2.4).k(30, 9 + b, 28, 13 + b, -2.4).k(28, 13 + b, 29, 16 + b, -2.4).k(18, 17 + b, 21, 22 + b, -1.8).g(24, 20 + b, 11, 1, '#e0284f').k(24, 21 + b, 35, 21 + b, -1.4).k(26, 19 + b, 26, 21 + b, -2).k(29, 19 + b, 29, 21 + b, -2).k(32, 19 + b, 32, 21 + b, -2);
+  d.dith = .06; d.box(19, 24 + b, 9, 6, M.iron).poly([11, 20 + b, 12, 7 + b, 20, 0 + b, 30, 0 + b, 37, 6 + b, 38, 18 + b, 33, 26 + b, 17, 26 + b], M.black, { b: 4, t: -.2 });
+  face(d, 18, 9 + b, { skin: SKIN.doll, iris: ['#5a1f9c', '#a24cf0', '#f0d4ff'], lip: '#e0284f', blush: '#e2a0b8', under: '#8b6f98', shade: '#bfa8d0' }); d.g(22, 16 + b, 2, 2, '#b45cff').g(31, 16 + b, 2, 2, '#b45cff');       // porcelain doll, lit from inside
+  d.r(24, 21 + b, 9, 1, M.wine, 3.4).r(25, 20 + b, 1, 3, INK, 3).r(28, 20 + b, 1, 3, INK, 3).r(31, 20 + b, 1, 3, INK, 3);                                                // stitched mouth
+  d.l(33, 23 + b, 31, 19 + b, SKIN.doll, .6).p(33, 20 + b, SKIN.doll, .6).l(20, 20 + b, 22, 23 + b, SKIN.doll, 1.2);                            // cracks
+  d.poly([11, 21 + b, 11, 9 + b, 18, 1 + b, 30, 0 + b, 38, 7 + b, 38, 19 + b, 36, 14 + b, 33, 13 + b, 29, 12 + b, 26, 14 + b, 23, 11 + b, 19, 14 + b, 17, 23 + b, 13, 25 + b], M.black, { b: 3, t: .5 }).l(17, 5 + b, 22, 3 + b, M.black, 5).l(26, 2 + b, 31, 3 + b, M.black, 5).l(15, 9 + b, 14, 17 + b, M.black, 4.4).l(25, 2 + b, 21, 9 + b, M.black, 1).dith = .22;
   d.cap(33, 32 + b, 40, 35 + b, 3, 2.8, M.wine, { t: .2 }).ball(42, 34 + b, 2.8, 2.6, M.white).poly([34, 28 + b, 57, 28 + b, 54, 32 + b, 37, 32 + b], M.brass, { b: 2 }).k(35, 28 + b, 56, 28 + b, 1.2);   // tray
   for (const [x, n, m] of [[37, 4, M.red], [43, 6, M.teal], [49, 3, M.hazard]]) for (let i = 0; i < n; i++) d.box(x, 25 - i * 3 + b, 6, 3, m, { r: 1, b: 1, t: i === n - 1 ? .8 : 0 }).r(x + 2, 26 - i * 3 + b, 2, 1, M.white, 4.6);
 }, { rim: '#7a35b8' });
@@ -203,7 +234,8 @@ defSprite('auditor', 54, 68, (d, q) => {
   d.box(19, 30 + b, 12, 6, M.brass, { r: 1, b: 2 });
   d.box(2, 0 + b, 46, 31, M.brass, { r: 4, b: 3 }).wear(3, .04).box(5, 3 + b, 40, 25, M.black, { r: 2, b: 1 }); for (const [x, y] of [[2, 0], [43, 0], [2, 26], [43, 26]]) d.box(x, y + b, 5, 5, M.brass, { r: 1, b: 2, t: .6 });    // mirror for a head
   d.box(6, 4 + b, 38, 23, M.glass, { r: 1, b: 5, t: .6 }); d.poly([8, 26 + b, 20, 4 + b, 26, 4 + b, 14, 26 + b], M.glass, { b: 1, t: 1.3, seam: 0, on: 1 });
-  d.ball(29, 16 + b, 9, 8, M.black, { seam: 0, t: .4 }).g(25, 13 + b, 3, 5, '#7ef0ff').g(32, 13 + b, 3, 5, '#7ef0ff').g(26, 14 + b, 1, 2, '#ffffff').g(33, 14 + b, 1, 2, '#ffffff').k(26, 21 + b, 33, 21 + b, 2);                     // your own silhouette
+  d.dith = 0; d.poly([15, 27 + b, 15, 14 + b, 20, 6 + b, 30, 4 + b, 38, 8 + b, 40, 17 + b, 39, 27 + b], M.glass, { b: 3, t: -1.2, seam: 0 }); face(d, 19, 10 + b, { skin: SKIN.mirror, iris: ['#0d6f8a', '#46dff5', '#e8ffff'], white: '#dffcff', shade: '#6fb4c4', lip: '#1c5468', blush: '#6fb4c2', under: '#2c6274' });
+  d.poly([15, 25 + b, 15, 13 + b, 20, 6 + b, 30, 4 + b, 39, 9 + b, 40, 17 + b, 37, 13 + b, 34, 16 + b, 31, 11 + b, 27, 16 + b, 24, 12 + b, 20, 17 + b, 18, 26 + b], M.glass, { b: 2, t: -.6, seam: 0 }).l(20, 9 + b, 25, 7 + b, M.glass, 3.6).l(31, 7 + b, 35, 9 + b, M.glass, 3.6).g(23, 17 + b, 2, 2, '#46dff5').g(32, 17 + b, 2, 2, '#46dff5').dith = .22;           // your own face, looking back
   for (const [x0, y0, x1, y1] of [[38, 4, 34, 12], [34, 12, 41, 18], [34, 12, 27, 9], [41, 18, 43, 25]]) d.l(x0, y0 + b, x1, y1 + b, M.glass, 5); const sy = 5 + (s * 5) % 20; d.k(7, sy + b, 42, sy + b, 1);
   d.cap(38, 38 + b, 42, 45 + b, 3.2, 2.8, M.black, { t: .8 }).poly([39, 41 + b, 53, 38 + b, 53, 56 + b, 41, 58 + b], M.bone, { b: 1, t: .3 }); for (let i = 0; i < 4; i++) d.k(42, 45 + i * 3 + b, 50 - (i % 2) * 3, 44 + i * 3 + b, -2); d.r(47, 53 + b, 4, 3, M.red, 3); d.ball(41, 48 + b, 2.6, 2.4, M.wine);
 }, { rim: '#4a7f9a' });
@@ -214,7 +246,8 @@ defSprite('choir', 72, 66, (d, q) => {
   d.poly([30, 30, 42, 30, 44, 63, 36, 61, 28, 63], M.black, { b: 2, t: .6 }).poly([36, 36, 41, 45, 39, 52, 36, 54, 33, 52, 31, 45], M.brass, { b: 2 }).poly([36, 43, 38, 48, 36, 51, 34, 48], M.black, { b: 1, t: -.5, seam: 0 }).g(35, 47, 2, 3, '#ff7a22'); for (let i = 0; i < 6; i++) d.p(6 + i * 11, 61, M.brass, 4);
   const head = (x, y, i, t) => {
     const o = [0, 1, 2, 1][(f + i) % 4], op = (f + i) % 3; d.mv(x, y + o); d.box(8, 18, 9, 7, M.iron, { t }).poly([0, 14, 2, 5, 9, 0, 17, 0, 23, 5, 25, 14, 21, 22, 12, 25, 4, 22], M.wine, { b: 5, t: t + .2 }).box(5, 5, 18, 17, M.bone, { r: 7, b: 4, t: t + .1 });
-    d.r(10, 11, 4, 4, M.black, 0).r(17, 11, 4, 4, M.black, 0).g(11, 12, 2, 2, '#ff7a22').g(18, 12, 2, 2, '#ff7a22').l(11, 15, 10, 20, M.black, 1).l(19, 15, 20, 20, M.black, 1).r(13, 18, 5, 1 + op, M.black, 0); if (op) d.g(14, 18, 3, op, '#ffb43c'); d.k(7, 7, 11, 9, -1.6);
+    const dt = d.dith; d.dith = .05; face(d, 5, 6, { skin: SKIN.wax, map: FACE.shut, under: '#a8866a', blush: '#e0a87c', lip: '#2a0a0c' }); d.r(12, 17, 5, 1 + op, INK, 3); if (op) d.g(13, 17, 3, op, '#ffb43c');
+    d.g(9, 16, 1, 3 + op, '#ff7a22').g(19, 16, 1, 2 + op, '#ff7a22').poly([1, 14, 3, 5, 9, 1, 17, 1, 23, 5, 25, 14, 23, 20, 22, 10, 18, 7, 13, 9, 9, 7, 5, 11, 4, 20], M.wine, { b: 3, t: t + .5 }).dith = dt;
     d.box(9, -5, 7, 7, M.bone, { r: 1, b: 2, t: t - .2 }).k(10, -2, 10, 1, 1).g(11, -10 + (f + i) % 2, 3, 5, '#ff7a22').g(12, -8 + (f + i) % 2, 1, 3, '#fff2b0').g(12, -12 + ((f + i) % 3), 1, 2, '#d8421a'); d.mv(0, 0);
   };
   head(2, 17, 0, -.5); head(45, 16, 2, -.5); head(23, 12, 1, .2);
@@ -239,8 +272,11 @@ defSprite('marla', 82, 78, (d, q) => {
   for (const [x, u] of [[21, 14], [27, 25], [44, 45]]) d.k(x, 40 + b, u, 65, -1.4).k(x + 1, 40 + b, u + 1, 65, .7);
   d.poly([30, 34 + b, 42, 34 + b, 43, 58, 33, 58], M.black, { b: 2, t: .9 }).r(30, 50, 15, 4, M.wine, 2.4).box(36, 49, 5, 6, M.brass, { r: 1, b: 1 }); for (let i = 0; i < 4; i++) d.r(31 + i * 3, 40 + i * 2 + b, 2, 4, M.brass, 3.8);
   d.box(24, 28 + b, 18, 9, M.wine, { r: 4, b: 3, t: .4 }).k(27, 33 + b, 38, 34 + b, -1.2).poly([24, 31 + b, 12, 34 + b, 9, 42 + b, 16, 41 + b, 25, 37 + b], M.wine, { t: 0 });
-  d.box(22, 13 + b, 24, 18, M.skin, { r: 7, b: 4, t: .1 }).poly([20, 12 + b, 28, 12 + b, 27, 20 + b, 25, 34 + b, 18, 40 + b, 17, 28 + b], M.red, { b: 3, t: -.3 }).k(22, 16 + b, 21, 34 + b, -1.2).k(24, 14 + b, 23, 30 + b, .8);
-  d.r(30, 19 + b, 3, 4, M.black, 0).p(30, 19 + b, M.white, 5).r(28, 17 + b, 6, 1, M.hair, .6).box(36, 15 + b, 11, 9, M.iron, { r: 2, b: 2 }).g(39, 17 + b, 6, 5, '#a81423').g(41, 18 + b, 3, 3, '#ff5a4a').g(42, 19 + b, 1, 1, '#ffe9d8').r(33, 27 + b, 6, 1, M.wine, 1.4).l(29, 23 + b, 33, 26 + b, M.wine, 2.6);
+  d.dith = .06; d.poly([20, 12 + b, 46, 12 + b, 48, 24 + b, 44, 31 + b, 22, 31 + b, 18, 24 + b], M.red, { b: 3, t: -1.4 }); face(d, 26, 15 + b, { iris: ['#12402e', '#3fa06a', '#c8ffd8'], lip: '#a01f35' });
+  d.l(29, 25 + b, 32, 28 + b, flat('#c05a55'), 3).p(31, 25 + b, flat('#c05a55'), 3).p(30, 27 + b, flat('#c05a55'), 3);                                                        // old scar
+  d.poly([20, 12 + b, 47, 12 + b, 48, 26 + b, 45, 18 + b, 42, 17 + b, 38, 18 + b, 34, 16 + b, 29, 18 + b, 26, 18 + b, 25, 28 + b, 24, 38 + b, 19, 43 + b, 17, 30 + b], M.red, { b: 3, c: .35, t: -.2 }); lock(d, M.red, 46, 18 + b, 47, 27 + b, 44, 35 + b, 1.8, -.4, 0);
+  d.l(21, 18 + b, 20, 34 + b, M.red, 4.4).l(23, 17 + b, 22, 33 + b, M.red, 1).l(31, 16 + b, 29, 18 + b, M.red, 4.4).l(25, 19 + b, 24, 30 + b, M.red, 3.8);
+  d.box(36, 18 + b, 12, 8, M.iron, { r: 2, b: 2 }).g(39, 19 + b, 6, 5, '#a81423').g(41, 20 + b, 3, 3, '#ff5a4a').g(42, 21 + b, 1, 1, '#ffe9d8').dith = .22;
   d.poly([4, 14 + b, 14, 10 + b, 34, 8 + b, 54, 10 + b, 61, 14 + b, 52, 16 + b, 32, 14 + b, 14, 17 + b], M.black, { b: 2, t: 1 }).poly([18, 11 + b, 20, 1 + b, 28, 3 + b, 33, 0 + b, 43, 1 + b, 46, 11 + b, 32, 12 + b], M.black, { b: 4, t: 1.1 }).r(18, 8 + b, 28, 3, M.wine, 2.8).r(40, 7 + b, 4, 5, M.brass, 4).k(28, 3 + b, 27, 7 + b, -1.2);
   // the long barrel
   d.cap(20, 40 + b, 34, 49 + b, 4, 3.4, M.rust, { t: -.4 }).l(22, 58 + b, 34, 48 + b, M.rust, 3, 4, { on: 0 }).cap(34, 48 + b, 48, 34 + b, 3.6, 3, M.gun).cap(48, 34 + b, 74, 8 + b, 2.3, 1.8, M.gun).cap(73, 9 + b, 79, 3 + b, 3, 2.8, M.iron).cap(41, 34 + b, 50, 25 + b, 2, 2, M.iron).g(51, 23 + b, 2, 2, '#ff3b46').cap(54, 32 + b, 58, 42 + b, 1.2, 1, M.steel); for (let i = 0; i < 4; i++) d.k(54 + i * 4, 26 - i * 4 + b, 57 + i * 4, 29 - i * 4 + b, -2);
@@ -261,8 +297,10 @@ defSprite('under', 50, 58, (d, q) => {
   const b = q.b, j = q.f === 2 ? 2 : 0;
   leg(d, q, 27, 42, 56, 1, M.black, M.black, 3.6); leg(d, q, 19, 42, 56, 0, M.black, M.black, 3.6);
   d.poly([10, 27 + b, 36, 27 + b, 38, 46, 30, 43, 24, 48, 17, 43, 8, 47], M.black, { b: 5, c: .5, t: .3 }).cap(12, 32 + b, 10, 41 + b, 3, 2.6, M.black, { t: .3 }).cap(34, 33 + b, 40, 38 + b, 3, 2.6, M.black, { t: .3 });
-  d.ball(23, 14 + b, 17, 13.8, M.black, { t: .3 }).box(7, 13 + b, 32, 14, M.black, { r: 7, b: 5, t: .3, seam: 0 }).k(12, 5 + b, 8, 18 + b, .9);
-  d.g(23, 12 + b, 5, 8, '#e8f4ff').g(32, 12 + b, 5, 8, '#e8f4ff').r(25, 14 + b, 2, 5, '#0a0912', 3, { glow: 1 }).r(34, 14 + b, 2, 5, '#0a0912', 3, { glow: 1 }); d.g(22, 23 + b, 15, 1, '#e0284f').g(21, 22 + b, 1, 1, '#e0284f').g(37, 22 + b, 1, 1, '#e0284f'); for (let i = 0; i < 5; i++) d.g(24 + i * 3, 24 + b, 1, 1 + (i + q.f) % 2, '#8c1430');
+  d.dith = .04; d.poly([7, 26 + b, 6, 13 + b, 13, 3 + b, 24, 0 + b, 34, 2 + b, 41, 10 + b, 41, 24 + b, 36, 30 + b, 14, 31 + b], M.black, { b: 5, t: -.9 });
+  face(d, 18, 12 + b, { skin: SKIN.ash, iris: ['#ffffff', '#ffffff', '#ffffff'], white: '#ffffff', shade: '#c8d2ea', lip: '#e0284f', blush: '#b0a4c0', under: '#6a5f7c' }); d.g(21, 19 + b, 3, 2, '#e8f4ff').g(30, 19 + b, 3, 2, '#e8f4ff');                          // your face, colours not learned yet
+  d.g(24, 24 + b, 9, 1, '#e0284f').g(23, 23 + b, 1, 1, '#e0284f').g(33, 23 + b, 1, 1, '#e0284f'); for (let i = 0; i < 4; i++) d.g(25 + i * 2, 25 + b, 1, 1 + (i + q.f) % 2, '#8c1430');
+  d.poly([7, 30 + b, 6, 13 + b, 13, 3 + b, 24, 0 + b, 34, 2 + b, 41, 10 + b, 41, 26 + b, 38, 14 + b, 35, 17 + b, 31, 12 + b, 27, 18 + b, 24, 13 + b, 20, 19 + b, 18, 32 + b, 13, 34 + b], M.black, { b: 3, t: .1 }).l(14, 7 + b, 19, 4 + b, M.black, 5).l(24, 3 + b, 29, 3 + b, M.black, 5).l(11, 14 + b, 10, 24 + b, M.black, 4).l(38, 12 + b, 39, 20 + b, M.black, 4).l(23, 2 + b, 20, 11 + b, M.black, 0).l(31, 3 + b, 33, 11 + b, M.black, 0).dith = .22;
   for (const [y, w] of [[8, 22], [20, 14], [34, 24], [40, 10]]) d.k(8 + j * 3, y + j, 8 + j * 3 + w, y + j, 1.6);                                       // scan tearing
   for (let i = 0; i < 9; i++) d.g(Math.round(6 + hash2(i, q.f) * 34), Math.round(28 + hash2(i, q.f + 9) * 18), 2, 1, i % 3 ? '#54607a' : '#c81f42');
   d.box(38, 33 + b, 11, 11, M.white, { r: 1, b: 2 }).p(41, 36 + b, M.black, 0).p(45, 40 + b, M.black, 0).p(43, 38 + b, M.black, 0);
@@ -277,15 +315,20 @@ defSprite('ampere', 136, 124, (d, q) => {
   for (let i = 0; i < 6; i++) d.k(46 + i * 8, 66 + b, 41 + i * 10, 97 + b, -1.3).k(47 + i * 8, 66 + b, 42 + i * 10, 97 + b, .6); d.poly([38, 82 + b, 95, 82 + b, 94, 87 + b, 40, 87 + b], M.brass, { b: 2 }); for (let i = 0; i < 6; i++) d.ball(46 + i * 9, 92 + b, 3, 3, M.glass).g(45 + i * 9, 91 + b, 2, 2, (i + k) % 3 ? '#1fa7b8' : '#e4ffff');
   d.poly([48, 48 + b, 84, 48 + b, 88, 70 + b, 80, 80 + b, 52, 80 + b, 44, 70 + b], M.teal, { b: 6, c: .5, t: -.1 }).gap(66, 50 + b, 66, 80 + b).k(54, 54 + b, 50, 76 + b, -1.2).k(78, 54 + b, 82, 76 + b, -1.2);
   d.poly([56, 47 + b, 76, 47 + b, 70, 64 + b, 62, 64 + b], M.bone, { b: 2, t: -.5 }).ball(66, 56 + b, 4.6, 4.6, M.brass).g(64, 54 + b, 4, 4, '#2ad4e8').g(65, 55 + b, 2, 2, '#ffffff').r(50, 71 + b, 33, 3, M.brass, 3.4);
-  d.cap(48, 54 + b, 34, 66 + b, 5, 4, M.teal, { t: -.4 }).cap(34, 66 + b, 42, 76 + b, 4, 3, M.iron).ball(44, 78 + b, 3.6, 3.4, M.skin);
+  d.cap(48, 54 + b, 34, 66 + b, 5, 4, M.teal, { t: -.4 }).cap(34, 66 + b, 42, 76 + b, 4, 3, M.iron).ball(44, 78 + b, 3.6, 3.4, SKIN.pale, { t: .9 });
   // face
   d.box(58, 40 + b, 17, 10, M.iron).ball(48, 24 + b, 9, 9, M.white, { t: -.8 }).k(44, 20 + b, 52, 28 + b, -1.2).cap(36, 18 + b, 56, 28 + b, 1.1, 1.1, M.brass);
-  d.ball(66, 28 + b, 20, 17, M.white, { t: -.6 }).box(50, 22 + b, 33, 23, M.skin, { r: 9, b: 6, c: .35 });
-  d.poly([46, 30 + b, 48, 16 + b, 60, 10 + b, 76, 11 + b, 86, 20 + b, 85, 27 + b, 74, 20 + b, 62, 22 + b, 54, 32 + b, 50, 42 + b], M.white, { b: 4, t: -.1 }).k(56, 14 + b, 49, 30 + b, -1.2).k(66, 13 + b, 55, 24 + b, -1.1).k(78, 15 + b, 66, 19 + b, -1.1).k(60, 13 + b, 52, 26 + b, .7);
-  d.ball(63, 30 + b, 6, 5.6, M.brass).ball(63, 30 + b, 4.6, 4.2, M.black).g(61, 28 + b, 4, 4, '#2ad4e8').g(61, 28 + b, 2, 2, '#eaffff').ball(77, 29 + b, 5.4, 5.6, M.brass).ball(77, 29 + b, 4, 4.2, M.black).g(75, 27 + b, 4, 4, '#2ad4e8').g(75, 27 + b, 2, 2, '#eaffff').r(68, 29 + b, 4, 1, M.brass, 4);
-  d.r(67, 39 + b, 10, 2, M.red, 3).r(66, 38 + b, 1, 1, M.red, 2).r(77, 37 + b, 1, 2, M.red, 2).k(71, 33 + b, 72, 36 + b, -1).k(57, 36 + b, 60, 40 + b, -1).k(58, 38 + b, 60, 41 + b, -1).ball(52, 40 + b, 2, 3, M.brass).g(52, 40 + b, 1, 2, '#2ad4e8');
+  d.dith = .06; d.ball(66, 28 + b, 20, 17, M.white, { t: -1 }); d.poly([51, 24 + b, 56, 18 + b, 80, 18 + b, 84, 25 + b, 84, 36 + b, 78, 44 + b, 70, 47 + b, 61, 45 + b, 53, 38 + b], SKIN.pale, { b: 2, t: 1.35, c: .05 });
+  d.r(54, 20 + b, 29, 6, SKIN.pale, 2.45).r(56, 26 + b, 26, 1, SKIN.pale, 3.4);
+  { const o = { iris: ['#0b5566', '#2fc4d6', '#d8ffff'], white: '#f6fbff', under: '#b07a78' }; stamp(d, EYE_L, 56, 26 + b, o); stamp(d, EYE_R, 74, 26 + b, o); }
+  d.g(60, 30 + b, 2, 2, '#8ff4ff').g(77, 30 + b, 2, 2, '#8ff4ff').p(71, 37 + b, SKIN.pale, 2.4).p(72, 37 + b, SKIN.pale, 2.4).r(67, 41 + b, 9, 1, flat('#a81f3c'), 3).r(68, 42 + b, 7, 1, flat('#d9425c'), 3).r(70, 43 + b, 3, 1, SKIN.pale, 3.4).r(66, 40 + b, 1, 1, flat('#a81f3c'), 3).r(76, 40 + b, 1, 1, flat('#a81f3c'), 3);
+  d.r(56, 37 + b, 4, 1, flat('#f2b3a2'), 3).r(79, 37 + b, 3, 1, flat('#f2b3a2'), 3).l(57, 40 + b, 60, 42 + b, SKIN.pale, 3).p(79, 42 + b, SKIN.pale, 3);
+  d.poly([45, 34 + b, 47, 18 + b, 58, 10 + b, 76, 10 + b, 87, 19 + b, 87, 34 + b, 83, 25 + b, 79, 21 + b, 75, 26 + b, 70, 20 + b, 64, 27 + b, 60, 22 + b, 55, 30 + b, 53, 44 + b, 48, 42 + b], M.white, { b: 3, c: .3, t: .2 });
+  for (const [x0, y0, x1, y1, t] of [[56, 14, 50, 28, 2], [66, 12, 60, 21, 2], [74, 12, 75, 22, 2], [81, 17, 84, 25, 2], [52, 18, 49, 28, 5], [62, 13, 57, 20, 5], [71, 13, 69, 18, 5], [51, 30, 50, 40, 4.6]]) d.l(x0, y0 + b, x1, y1 + b, M.white, t);
+  d.l(48, 20 + b, 86, 18 + b, M.black, 2, 2).ball(62, 17 + b, 6, 5.4, M.brass).ball(62, 17 + b, 4.4, 3.8, M.glass).g(60, 15 + b, 4, 4, '#2ad4e8').g(60, 15 + b, 2, 2, '#eaffff').ball(77, 17 + b, 5.4, 5.4, M.brass).ball(77, 17 + b, 3.8, 3.8, M.glass).g(75, 15 + b, 4, 4, '#2ad4e8').g(75, 15 + b, 2, 2, '#eaffff');                  // goggles pushed up
+  d.ball(51, 43 + b, 2, 3, M.brass).g(51, 43 + b, 1, 2, '#2ad4e8').dith = .22;
   // storm parasol
-  d.cap(86, 56 + b, 98, 60 + b, 4.6, 4, M.teal, { t: -.2 }).cap(98, 82 + b, 96, 8 + b, 1.6, 1.6, M.brass).ball(98, 60 + b, 4.6, 4.2, M.skin).k(95, 60 + b, 100, 60 + b, -1.2).k(95, 62 + b, 100, 62 + b, -1.2);
+  d.cap(86, 56 + b, 98, 60 + b, 4.6, 4, M.teal, { t: -.2 }).cap(98, 82 + b, 96, 8 + b, 1.6, 1.6, M.brass).ball(98, 60 + b, 4.6, 4.2, SKIN.pale, { t: .9 }).k(95, 60 + b, 100, 60 + b, -1.2).k(95, 62 + b, 100, 62 + b, -1.2);
   d.poly([20, 24 + b, 30, 13 + b, 48, 5 + b, 70, 1 + b, 94, 4 + b, 112, 12 + b, 124, 24 + b, 112, 21 + b, 102, 25 + b, 90, 20 + b, 78, 24 + b, 66, 19 + b, 54, 24 + b, 42, 20 + b, 31, 25 + b], M.mag, { b: 5, c: .4, t: -.3 });
   for (const [x, u] of [[62, 31], [66, 54], [72, 78], [78, 102], [70, 42], [74, 90]]) d.k(x, 2 + b, u, 22 + b, -1.7); d.poly([42, 8 + b, 60, 2 + b, 50, 14 + b, 36, 18 + b], M.mag, { b: 2, t: .6, seam: 0, on: 1 }).ball(72, 1 + b, 3, 2, M.brass);
   for (const [x, y, i] of [[21, 26, 0], [36, 24, 1], [90, 23, 3], [112, 24, 4], [123, 26, 5]]) { d.cap(x, y - 2 + b, x, y + 4 + b, 1, 1, M.brass).g(x - 1, y + 4 + b, 3, 4, (i + k) % 3 ? '#1fa7b8' : '#eaffff'); }
@@ -323,9 +366,9 @@ defSprite('house', 168, 142, (d, q) => {
   d.poly([46, 90, 62, 82, 106, 82, 122, 90, 130, 112, 128, 141, 40, 141, 38, 112], M.black, { b: 10, c: .5, t: .9 }); for (const [x, u] of [[54, 46], [62, 56], [106, 112], [114, 122]]) d.k(x, 92, u, 140, -.9); d.poly([66, 83, 102, 83, 92, 141, 76, 141], M.bone, { b: 3, t: -.6 }).poly([62, 82, 72, 84, 80, 118, 70, 130, 58, 98], M.black, { b: 3, t: 1.3 }).poly([106, 82, 96, 84, 88, 118, 98, 130, 110, 98], M.black, { b: 3, t: 1 });
   d.poly([80, 90, 88, 90, 91, 122, 84, 130, 77, 122], M.wine, { b: 2, t: .6 }).box(78, 86, 12, 8, M.wine, { r: 2, b: 2, t: .9 }).ball(84, 104, 3, 3, M.brass).g(83, 103, 2, 2, '#ff3344').ball(58, 108, 4.6, 4.6, M.brass).r(56, 107, 5, 2, M.black, .6).r(57, 105, 2, 6, M.black, .6);
   // the mask
-  d.mv(0, b); d.poly([58, 48, 60, 32, 70, 23, 84, 20, 98, 23, 108, 32, 110, 48, 106, 68, 97, 80, 84, 85, 71, 80, 62, 68], M.bone, { b: 13, c: .35, t: .15 });
-  for (const e of [73, 95]) { d.poly([e - 9, 47, e - 4, 42, e + 5, 42, e + 9, 47, e + 6, 54, e - 5, 54], M.black, { b: 2, t: -.6 }); if (a === 3) d.g(e - 6, 48, 12, 1, '#a81423'); else d.g(e - 4, 44, 8, 8, '#a81423').g(e - 3, 45, 6, 6, '#ff3344').g(e - 1, 46, 3, 3, '#ffe1d2'); }
-  d.k(64, 40, 80, 37, -1.8, 2).k(104, 40, 88, 37, -1.8, 2).k(84, 50, 82, 62, -.9).k(82, 62, 87, 63, -1.3).poly([68, 68, 84, 71, 101, 67, 96, 76, 84, 79, 73, 76], M.black, { b: 1, t: -.5 }); for (let i = 0; i < 9; i++) d.r(71 + i * 3.1, 69 + [1, 2, 2, 3, 3, 3, 2, 2, 1][i], 2, 5, M.brass, 3.6 + (i % 2) * .5);
+  d.mv(0, b); d.dith = .08; d.poly([58, 48, 60, 32, 70, 23, 84, 20, 98, 23, 108, 32, 110, 48, 106, 68, 97, 80, 84, 85, 71, 80, 62, 68], SKIN.doll, { b: 7, c: .22, t: .45 }); for (let i = 0; i < 9; i++) d.r(61, 28 + i, 47, 1, SKIN.doll, 2.1 + i * .16);
+  for (const [e, fx] of [[64, 0], [88, 1]]) { if (a === 3) d.l(e + 1, 48, e + 14, 48, INK, 3, 2).l(e + 3, 50, e + 12, 50, SKIN.doll, 1); else { stamp(d, EYE_XL, e, 42, { flip: fx, iris: ['#6b0a18', '#d8203a', '#ff7a6a'], white: '#fdf0f4', shade: '#c6b2cc', under: '#8b6f98' }); d.g(e + 7, 47, 2, 4, '#ff3344').g(e + 7, 48, 2, 1, '#ffe1d2'); } }
+  d.l(65, 36, 80, 40, INK, 3, 2).l(103, 36, 88, 40, INK, 3, 2).r(83, 60, 3, 1, SKIN.doll, 1.4).r(84, 59, 1, 1, SKIN.doll, 2).poly([67, 66, 84, 70, 102, 65, 97, 76, 84, 79, 72, 76], M.black, { b: 1, t: -.5 }); for (let i = 0; i < 10; i++) d.r(70 + i * 3, 68 + [0, 1, 2, 2, 3, 3, 2, 2, 1, 0][i], 2, 6, SKIN.doll, 4.6 - (i % 3 === 2 ? 1.2 : 0)); d.r(76, 70, 2, 6, M.brass, 4.4); d.dith = .22;
   for (const [x0, y0, x1, y1] of [[98, 24, 94, 32], [94, 32, 100, 38], [94, 32, 89, 35], [62, 60, 67, 63], [67, 63, 66, 70], [104, 58, 100, 64]]) d.k(x0, y0, x1, y1, -2.6); d.r(73, 57, 1, 9, M.red, 2.6).r(72, 60, 1, 4, M.red, 2.2).r(95, 57, 1, 7, M.red, 2.6);
   d.mv(0, 0); d.poly([56, 25 + b, 60, 22 + b, 108, 22 + b, 112, 25 + b, 108, 29 + b, 60, 29 + b], M.black, { b: 2, t: 1 }).poly([66, 23 + b, 68, 3 + b, 100, 3 + b, 102, 23 + b], M.black, { b: 4, t: 1.1 }).poly([66, 17 + b, 102, 17 + b, 102, 23 + b, 66, 23 + b], M.wine, { b: 2, t: .6 }).ball(84, 20 + b, 4, 4, M.brass).g(83, 19 + b, 2, 2, '#ff3344');   // hat
   // gloves
@@ -339,9 +382,11 @@ defSprite('mags', 58, 68, (d, q) => {
   const b = q.b;
   d.poly([8, 34 + b, 20, 28 + b, 38, 28 + b, 49, 34 + b, 54, 52, 52, 67, 5, 67, 4, 52], M.purple, { b: 6, c: .5, t: .1 }); for (const [x, u] of [[17, 11], [26, 24], [42, 46]]) d.k(x, 38 + b, u, 66, -1.2).k(x + 1, 38 + b, u + 1, 66, .6);
   d.box(17, 38 + b, 25, 28, M.olive, { r: 3, b: 3, t: -.5 }).k(17, 48, 41, 48, -1.4).r(20, 51, 8, 7, M.black, 1.4).r(31, 51, 8, 7, M.black, 1.4).cap(23, 53, 24, 47, 1, 1, M.steel).cap(35, 53, 34, 48, 1, 1, M.brass).g(33, 54, 2, 1, '#2ad4e8');
-  d.cap(10, 40 + b, 8, 54, 5, 4.4, M.purple).ball(9, 57, 3.4, 3.2, M.tan).cap(47, 40 + b, 50, 52, 5, 4.4, M.gun).box(46, 53, 9, 8, M.steel, { r: 2, b: 2 }).g(49, 56, 3, 2, q.f % 2 ? '#2ad4e8' : '#14606e');
-  d.poly([14, 20 + b, 18, 8 + b, 44, 8 + b, 46, 24 + b, 42, 34 + b, 34, 32 + b, 18, 36 + b], M.green, { b: 4, t: -.6 }).k(18, 14 + b, 17, 32 + b, -1).k(43, 14 + b, 43, 30 + b, -1).box(18, 13 + b, 24, 18, M.tan, { r: 7, b: 5, t: .1 }).poly([17, 17 + b, 20, 9 + b, 41, 9 + b, 43, 15 + b, 32, 13 + b, 22, 20 + b], M.green, { b: 3, t: .1 });
-  d.r(26, 20 + b, 3, 4, M.black, 0).p(26, 20 + b, M.white, 5).r(35, 20 + b, 3, 4, M.black, 0).p(35, 20 + b, M.white, 5).r(29, 28 + b, 7, 1, M.wine, 1.4).cap(35, 28 + b, 40, 27 + b, .8, .8, M.bone).g(41, 26 + b, 1, 2, '#ff7a22').k(23, 23 + b, 25, 26 + b, -1);
+  d.cap(10, 40 + b, 8, 54, 5, 4.4, M.purple).ball(9, 57, 3.4, 3.2, SKIN.tan, { t: .6 }).cap(47, 40 + b, 50, 52, 5, 4.4, M.gun).box(46, 53, 9, 8, M.steel, { r: 2, b: 2 }).g(49, 56, 3, 2, q.f % 2 ? '#2ad4e8' : '#14606e');
+  d.dith = .06; d.poly([13, 20 + b, 16, 8 + b, 44, 8 + b, 48, 22 + b, 46, 33 + b, 40, 38 + b, 37, 33 + b, 21, 33 + b, 17, 40 + b, 12, 34 + b], M.green, { b: 4, t: -.9 }); face(d, 21, 15 + b, { skin: SKIN.tan, iris: ['#14403a', '#2f9b7a', '#b5ffd8'], blush: '#d9825e', lip: '#7a2f34', under: '#8a4c34' });
+  d.poly([13, 30 + b, 14, 15 + b, 20, 9 + b, 40, 9 + b, 46, 15 + b, 46, 27 + b, 42, 17 + b, 39, 13 + b, 36, 18 + b, 32, 14 + b, 28, 19 + b, 25, 14 + b, 21, 20 + b, 20, 32 + b, 16, 37 + b], M.green, { b: 3, c: .35, t: .1 }); lock(d, M.green, 43, 18 + b, 44, 28 + b, 41, 37 + b, 2, 0, 0);
+  for (const [x0, y0, x1, y1, t] of [[17, 17, 16, 27, 4.2], [24, 12, 21, 16, 4.2], [31, 12, 30, 15, 4.2], [44, 18, 44, 25, 4.2], [19, 16, 18, 31, 1], [28, 11, 27, 16, 1], [37, 11, 38, 14, 1]]) d.l(x0, y0 + b, x1, y1 + b, M.green, t);
+  d.cap(35, 27 + b, 41, 26 + b, .8, .8, M.bone).g(42, 25 + b, 1, 2, '#ff7a22').dith = .22;
   d.poly([15, 9 + b, 19, 2 + b, 40, 2 + b, 45, 9 + b, 44, 13 + b, 16, 13 + b], M.gun, { b: 3 }).wear(3, .08).ball(25, 8 + b, 5, 4.6, M.brass).ball(25, 8 + b, 3.4, 3, M.glass).g(24, 7 + b, 2, 2, '#2ad4e8').ball(37, 8 + b, 5, 4.6, M.brass).ball(37, 8 + b, 3.4, 3, M.glass).g(36, 7 + b, 2, 2, '#2ad4e8').l(17, 4 + b, 11, -2 + b + (q.f % 2) * 2, M.steel, 3, 1, { on: 0 });
 }, { rim: '#1c8a94' });
 defSprite('chest', 38, 32, d => { d.box(0, 9, 38, 22, M.gun, { r: 3, b: 4 }).wear(3, .1).box(0, 3, 38, 14, M.gun, { r: 5, b: 5, t: .3 }).wear(4, .08).k(1, 16, 36, 16, -2.4).box(4, 2, 5, 29, M.rust, { r: 1, b: 2 }).box(29, 2, 5, 29, M.rust, { r: 1, b: 2 }).rivets(6, 6, 6, 26, 31, 6, 31, 26).box(14, 12, 10, 11, M.brass, { r: 2, b: 2 }).g(17, 15, 4, 4, '#ff7a22').g(18, 16, 2, 2, '#ffe9a0'); }, { rim: '#38707a' });
