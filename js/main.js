@@ -5,7 +5,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 class Game {
   constructor() {
     this.cv = $('#view'); this.c = this.cv.getContext('2d'); this.opt = { sfx: true, music: true, fast: false, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, tut: {}, ...(store.get(OPT) || {}) }; this.applyOpt();
-    this.touch = matchMedia('(pointer: coarse)').matches; this.scene = 'title'; this.t = 0; this.keys = {}; this.mouse = null; this.stick = { x: 0, y: 0 }; this.trans = null; this.run = null; this.world = null; this.battle = null; this.rng = new RNG(Date.now());
+    this.touch = matchMedia('(pointer: coarse)').matches; this.scene = 'title'; this.t = 0; this.halt(); this.mouse = null; this.stick = { x: 0, y: 0 }; this.trans = null; this.run = null; this.world = null; this.battle = null; this.rng = new RNG(Date.now());
     this.ui = new UI(this); this.bv = new BattleView(this, $('#battle')); this.bind(); this.resize(); addEventListener('resize', () => this.resize()); this.toTitle(); this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
   }
   applyOpt() { SFX.on = this.opt.sfx; SFX.setMusic(this.opt.music); }
@@ -23,19 +23,26 @@ class Game {
   /* ----- input ----- */
   bind() {
     addEventListener('keydown', e => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.audio();
+      if (e.ctrlKey || e.metaKey || e.altKey) return; const k = this.keyOf(e); this.audio();
       if (this.ui.busy) { if (k === 'Escape' && !this.ui.m2.hidden && $('#res', this.ui.m2)) this.ui.close(2); return; }
       if (this.scene === 'battle') { if (this.bv.key(k)) e.preventDefault(); else if (k === 'Escape') this.ui.settings(true); else if (k === 'c') this.ui.deck(this.run.deck); return; }
-      if (this.scene === 'world') { if (this.hold && (k === 'Enter' || k === ' ' || k === 'e')) { const n = $('#coach button'); if (n) n.click(); e.preventDefault(); return; } if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); if (!e.repeat) { if (k === 'e' || k === 'Enter') this.use(); if (k === 'm' || k === 'Tab') this.ui.map(); if (k === 'c') this.ui.deck(this.run.deck); if (k === 'Escape' || k === 'p') this.ui.settings(true); if (k === 'j') { this.mouse = null; this.fireQ = true; } if (k === ' ' || k === 'Shift') this.dashQ = true; } this.keys[k] = true; }
+      if (this.scene === 'world') { if (this.hold && (k === 'Enter' || k === ' ' || k === 'e')) { const n = $('#coach button'); if (n) n.click(); e.preventDefault(); return; } if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); if (!e.repeat) { if (k === 'e' || k === 'Enter') this.use(); if (k === 'm' || k === 'Tab') this.ui.map(); if (k === 'c') this.ui.deck(this.run.deck); if (k === 'Escape' || k === 'p') this.ui.settings(true); if (k === 'j') { this.mouse = null; this.fireQ = true; } if (k === ' ' || k === 'Shift') this.dashQ = true; } this.keys[k] = true; this.codes[e.code] = k; }
     });
-    addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys[k] = false; }); addEventListener('blur', () => { this.keys = {}; this.fire = false; });
+    // a key is let go by its place on the board, so a change of language or Shift in between cannot leave it held
+    addEventListener('keyup', e => { this.keys[this.keyOf(e)] = false; if (this.codes[e.code]) this.keys[this.codes[e.code]] = false; if (e.key === 'Meta') this.halt(); }); addEventListener('blur', () => this.halt()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.halt(); });
     addEventListener('pointerdown', e => { this.audio(); if (e.pointerType === 'touch' && !this.touch) { this.touch = true; document.body.classList.add('touch'); } else if (e.pointerType === 'mouse' && this.touch && !matchMedia('(pointer: coarse)').matches) { this.touch = false; document.body.classList.remove('touch'); } }, true);
-    this.cv.onpointermove = e => { if (e.pointerType === 'mouse') this.mouse = { x: e.clientX, y: e.clientY }; }; this.cv.onpointerdown = e => { if (e.pointerType === 'mouse') { this.mouse = { x: e.clientX, y: e.clientY }; if (e.button === 0) this.fire = this.fireQ = true; if (e.button === 2) this.dashQ = true; } else this.stickStart(e); }; addEventListener('pointerup', e => { if (e.pointerType === 'mouse') this.fire = false; }); this.cv.oncontextmenu = e => e.preventDefault();
-    const hold = (id, d, u) => { const n = $(id); n.onpointerdown = e => { e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add('on'); d(); }; n.onpointerup = n.onpointercancel = () => { n.classList.remove('on'); if (u) u(); }; }; hold('#tfire', () => this.fire = this.fireQ = true, () => this.fire = false); hold('#tdash', () => this.dashQ = true); hold('#tuse', () => this.use());
+    // While one mouse button is down, browsers report the others as moves, so every mouse event is checked for what is really held
+    const press = e => { if (this.scene !== 'world') return; if (e.button === 0) this.fire = this.fireQ = true; if (e.button === 2) this.dashQ = true; }, held = e => { if (e.pointerType === 'mouse' && !(e.buttons & 1)) this.fire = false; };
+    this.cv.onpointermove = e => { if (e.pointerType !== 'mouse') return; this.mouse = { x: e.clientX, y: e.clientY }; if (e.button >= 0 && e.buttons & (e.button === 0 ? 1 : 2)) press(e); }; this.cv.onpointerdown = e => { if (e.pointerType === 'mouse') { this.mouse = { x: e.clientX, y: e.clientY }; press(e); } else this.stickStart(e); };
+    for (const k of ['pointermove', 'pointerup']) addEventListener(k, held, true); addEventListener('pointercancel', e => { if (e.pointerType === 'mouse') this.fire = false; }, true); this.cv.oncontextmenu = e => e.preventDefault();
+    const hold = (id, d, u) => { const n = $(id); n.onpointerdown = e => { e.preventDefault(); n.setPointerCapture(e.pointerId); n.classList.add('on'); d(); }; n.onpointerup = n.onpointercancel = n.onlostpointercapture = () => { n.classList.remove('on'); if (u) u(); }; }; hold('#tfire', () => this.fire = this.fireQ = true, () => this.fire = false); hold('#tdash', () => this.dashQ = true); hold('#tuse', () => this.use());
     $('#bmenu').onclick = () => this.ui.settings(true); $('#bdeck').onclick = () => this.ui.deck(this.run.deck); $('#mini').onclick = () => { if (this.scene === 'world') this.ui.map(); }; $('#prompt').onclick = () => this.use();
   }
   stickStart(e) { const id = e.pointerId, x0 = e.clientX, y0 = e.clientY, s = $('#stick'), R = 52; if (this.scene !== 'world') return; s.hidden = false; s.style.left = x0 + 'px'; s.style.top = y0 + 'px'; const k = $('i', s); const mv = q => { if (q.pointerId !== id) return; let x = q.clientX - x0, y = q.clientY - y0; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; } k.style.transform = `translate(${x}px,${y}px)`; this.stick = { x: x / R, y: y / R }; }, up = q => { if (q.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); this.stick = { x: 0, y: 0 }; s.hidden = true; k.style.transform = ''; }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); }
-  input() { const k = this.keys, w = this.world, i = { x: (k.d || k.ArrowRight ? 1 : 0) - (k.a || k.ArrowLeft ? 1 : 0) + this.stick.x, y: (k.s || k.ArrowDown ? 1 : 0) - (k.w || k.ArrowUp ? 1 : 0) + this.stick.y, fire: this.fire || this.fireQ || k.j, dash: this.dashQ, aim: null }; this.dashQ = false; if (w.p.cd <= 0) this.fireQ = false; if (this.mouse && !this.touch) i.aim = { x: this.mouse.x / this.px + (w.ox || 0), y: this.mouse.y / this.px + (w.oy || 0) }; return i; }
+  keyOf(e) { const k = e.key || ''; return /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(k) ? e.code[3].toLowerCase() : k.length === 1 ? k.toLowerCase() : k; }
+  /* let go of everything */
+  halt() { this.keys = {}; this.codes = {}; this.fire = this.fireQ = this.dashQ = false; }
+  input() { const k = this.keys, w = this.world, i = { x: (k.d || k.ArrowRight ? 1 : 0) - (k.a || k.ArrowLeft ? 1 : 0) + this.stick.x, y: (k.s || k.ArrowDown ? 1 : 0) - (k.w || k.ArrowUp ? 1 : 0) + this.stick.y, fire: this.fire || this.fireQ || k.j, dash: this.dashQ, aim: null }; this.dashQ = false; if (this.mouse && !this.touch) i.aim = { x: this.mouse.x / this.px + (w.ox || 0), y: this.mouse.y / this.px + (w.oy || 0) }; return i; }
 
   /* ----- main loop ----- */
   loop(now) {
@@ -80,7 +87,7 @@ class Game {
   roomSeen(r) { const B = { shop: ['Mags Halfprice', 'Buy, sell, haggle'], rest: ['Med station', 'Heal up or tune a card'], secret: ['Hidden room', 'Nobody has dusted here in years'], vault: ['Laser vault', 'Step on three pads, then open the case. Every shock breaks a seal'], range: ['Shooting range', 'Twenty seconds, real prizes'] }[r.type]; if (B) this.banner(...B); if (r.type === 'secret') this.job('secret'); if (r.clear) this.save(); }
   roomLocked(r) { if (r.type === 'elite' || r.type === 'boss') this.banner(ENEMIES[r.group[0]].n, r.type === 'boss' ? 'Boss' : 'Elite'); else this.floorTip('fight'); }
   /* one-time hints on the floor; the room waits until you have read them */
-  floorTip(k) { const T1 = this.opt.tut, id = 'f_' + k; if (T1.done || T1[id]) return; T1[id] = 1; this.saveOpt(); this.hold = true; this.keys = {}; this.fire = false; this.ui.coach({
+  floorTip(k) { const T1 = this.opt.tut, id = 'f_' + k; if (T1.done || T1[id]) return; T1[id] = 1; this.saveOpt(); this.hold = true; this.halt(); this.ui.coach({
     fight: `They have not seen you yet. Keep out of the <b>searchlight</b> and <b>dash into one</b> for a First Strike. Or <b>shoot</b> to wear them down, and dodge what comes back: dashing goes straight through shots.`,
     down: `<b>Staggered!</b> It starts the battle with less HP and <b>${this.gunFx()}</b>. Dash into it now for a First Strike, or work on the others first.`,
     cour: `Follow the <b>blue arrow</b>. The drone only crosses rooms you have cleared, and it leaves after a while. Bring it down for its parcel.` }[k], () => { this.hold = false; }); }
@@ -105,7 +112,7 @@ class Game {
   job(k, n = 1) { const j = this.run && this.run.job; if (!j || j.id !== k || j.done) return; j.n = Math.min(JOBS[k].goal, j.n + n); if (j.n >= JOBS[k].goal) { j.done = 1; SFX.play('win'); this.toast('Contract complete', C.grn3); } this.ui.hud(); }
   jobPay(id) { const J = JOBS[id]; return J.rw === 'chits' ? `${J.v} chits` : JOB_PAY[J.rw]; }
   async payJob() {
-    const j = this.run.job, w = this.world; if (!j || !j.done || j.paid || w.locked || w.rg || this.using || this.ui.busy || this.scene !== 'world' || this.trans) return; j.paid = 1; this.using = true; this.keys = {}; this.fire = false; const J = JOBS[j.id];
+    const j = this.run.job, w = this.world; if (!j || !j.done || j.paid || w.locked || w.rg || this.using || this.ui.busy || this.scene !== 'world' || this.trans) return; j.paid = 1; this.using = true; this.halt(); const J = JOBS[j.id];
     try { if (J.rw === 'chits') this.chits(J.v); if (J.rw === 'up') await this.upgrade(); const o = { title: 'Contract paid', sub: `${J.n}. Somebody up there is pleased.` }; if (J.rw === 'implant') await this.ui.reward({ ...o, relics: this.relicPool().slice(0, 2) }); if (J.rw === 'rare') await this.ui.reward({ ...o, cards: this.offer(3, true, 3) }); if (this.run) { this.ui.hud(); this.save(); } } finally { this.using = false; }
   }
   async takeJob(r) {
@@ -127,15 +134,15 @@ class Game {
     if (n === 3) await this.ui.reward({ title: 'Vault case', sub: 'Three seals intact. Take the implant you like best.', relics: this.relicPool().slice(0, 3) }); else if (n === 2) await this.ui.reward({ title: 'Vault case', sub: 'Two seals held. The good shelf is still open.', cards: this.offer(3, true).map(c => ({ ...c, up: 1 })) }); else { this.chits(n ? 35 : 12); if (n) this.addStim(); else this.toast('The lock melted most of it'); }
   }
   async rangeDone(r, score) {
-    this.using = true; this.keys = {}; this.fire = false; try {
+    this.using = true; this.halt(); try {
       const t = RANGE.tiers.filter(v => score >= v).length, N = ['No prize', 'Bronze', 'Silver', 'Gold'][t], u = r.used; if (t > 1) this.job('range'); u.tries = (u.tries || 0) + 1; const more = t < 3 && u.tries < 3, i = await this.ui.choose({ t: `${score} points: ${N}`, img: spriteURL(t > 2 ? 'target_gold' : 'target'), p: `Bronze ${RANGE.tiers[0]}, silver ${RANGE.tiers[1]}, gold ${RANGE.tiers[2]}.`, o: [{ l: t ? 'Take the prize' : 'Walk away', s: ['', '20 chits.', '30 chits and a stim.', 'Choose one of three better cards, and 30 chits.'][t] }, ...(more ? [{ l: 'Go again', s: `15 chits.${t ? ' You give this prize back.' : ''}`, off: this.run.chits < 15 }] : [])] });
       if (i === 1) { this.run.chits -= 15; this.ui.hud(); this.world.startRange(r); return; } u.range = 1; if (t) this.chits([0, 20, 30, 30][t]); if (t === 2) this.addStim(); if (t === 3) await this.ui.reward({ title: 'Gold at the range', sub: 'The booth hands you the case it keeps under the counter.', cards: this.offer(3, true) }); this.save();
     } finally { this.using = false; }
   }
-  async courierDown() { this.using = true; this.keys = {}; this.fire = false; try { await sleep(700); while (this.ui.busy) await sleep(100); if (!this.run || this.scene !== 'world') return; await this.ui.reward({ title: 'Undelivered parcel', sub: 'Addressed to the House. Finders keepers.', cards: this.offer(3, true) }); this.save(); } finally { this.using = false; } }
+  async courierDown() { this.using = true; this.halt(); try { await sleep(700); while (this.ui.busy) await sleep(100); if (!this.run || this.scene !== 'world') return; await this.ui.reward({ title: 'Undelivered parcel', sub: 'Addressed to the House. Finders keepers.', cards: this.offer(3, true) }); this.save(); } finally { this.using = false; } }
 
   async use() {
-    const w = this.world, e = w && w.near; if (!e || this.ui.busy || this.using || this.scene !== 'world') return; this.using = true; const r = e.room, mark = () => { r.used[e.use] = 1; }; this.keys = {}; this.fire = false;
+    const w = this.world, e = w && w.near; if (!e || this.ui.busy || this.using || this.scene !== 'world') return; this.using = true; const r = e.room, mark = () => { r.used[e.use] = 1; }; this.halt();
     try {
       if (e.use === 'vault' && w.padsOn(r) < 3) { SFX.play('bad'); this.toast(`Step on all three pads first (${w.padsOn(r)}/3)`); return; }
       if (e.use === 'implant') { mark(); SFX.play('crate'); const o = this.relicPool().slice(0, 2); await this.ui.reward({ title: 'Implant case', sub: 'Cold storage, still sealed. Take one.', relics: o.length ? o : null }); }
@@ -152,7 +159,7 @@ class Game {
   }
 
   /* ----- battles ----- */
-  startFight(room, foe, how) { const w = this.world, L = w.foes.filter(f => f.room === room).sort((a, b) => (b === foe) - (a === foe)); this.saveRng(); this.keys = {}; this.fire = false; SFX.play('enc'); w.text(foe.x, foe.y - 34, '!', C.red3); if (how === 'strike') this.job('strike'); this.fight(L.map(f => f.id), how, room, 0, L.map(f => w.prep(f))).catch(e => console.error(e)); }
+  startFight(room, foe, how) { const w = this.world, L = w.foes.filter(f => f.room === room).sort((a, b) => (b === foe) - (a === foe)); this.saveRng(); this.halt(); SFX.play('enc'); w.text(foe.x, foe.y - 34, '!', C.red3); if (how === 'strike') this.job('strike'); this.fight(L.map(f => f.id), how, room, 0, L.map(f => w.prep(f))).catch(e => console.error(e)); }
   async sideFight(group, foeClash) { const ok = await this.fight(group, 'normal', null, foeClash); return ok; }
   async fight(group, how, room, foeClash = 0, prep = null) {
     const r = this.run, type = room ? room.type : 'norm', boss = type === 'boss', hack = r.hack > 0; let b; if (hack) r.hack--;

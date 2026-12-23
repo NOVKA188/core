@@ -156,7 +156,7 @@ class World {
     const tgt = this.autoTarget(); let ax, ay;
     if (inp.aim) { ax = inp.aim.x - p.x; ay = inp.aim.y - (p.y - 9); } else if (tgt) { ax = tgt.x - p.x; ay = tgt.y - 6 - (p.y - 9); } else if (m > .12) { ax = mx; ay = my; } else { ax = Math.cos(p.aim); ay = Math.sin(p.aim); }
     p.aim = Math.atan2(ay, ax); p.left = Math.abs(ax) > .5 ? ax < 0 : p.left;
-    if (inp.fire && p.cd <= 0) this.shoot();
+    if (inp.fire && p.cd <= 0) { this.shoot(); G.fireQ = false; }   // a click made while reloading is worth one shot
     p.kick = Math.max(0, (p.kick || 0) - dt * 8);
     // rooms
     const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 2) / T), r = this.rooms.find(q => tx > q.x && ty > q.y && tx < q.x + q.w - 1 && ty < q.y + q.h - 1);
